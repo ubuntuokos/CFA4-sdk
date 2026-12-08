@@ -6,7 +6,7 @@ A közös CFA4-szabályok (a CFA4-editorral azonos mag) a fenti `AGENTS.md`-ben 
 
 ## SDK-specifikus kiegészítés
 
-Az alábbiak a mag mellett érvényesek. A licencpont (1.) a mag R3.1 sorától eltér; erről a tulajdonos dönt (CFA4-DEV-RULES-SYNC-001, 1. döntés), addig a meglévő licenc marad.
+Az alábbiak a mag mellett érvényesek. **Licenckivétel** (tulajdonosi döntés, 2026-12-08, CFA4-DEV-RULES-SYNC-001): ennek a repónak a licence MIT OR Apache-2.0, az R3.1 (GPL-3.0-or-later) helyett; az R3.2–R3.5 itt is érvényes.
 
 1. **Licenc:** minden fájl MIT OR Apache-2.0. Forrásfájl első soraiban
    `SPDX-License-Identifier: MIT OR Apache-2.0`.

@@ -15,7 +15,7 @@ Jelölés: **[CI]** = gép ellenőrzi, a PR nem olvasztható be nélküle; **[k�
   - Ez NEM jelenti, hogy ami csak a részletekben szerepel, az ajánlás: az is szabály.
   - Ez NEM jelenti, hogy a részlet felülírhatja a magot: ütközésnél a mag nyer, ahol a mag hallgat, ott a részlet a szabály.
 - **R0.6** Új „meglepetés” után a tulajdonos döntése egy új R-sorként és egy „Ez NEM jelenti” sorként kerül ide, nem új bekezdésként. [kézi]
-- **R0.7** (tulajdonosi döntés, 2026-12-08) Egy repó `AGENTS.md`-jének végén álló „Repó-specifikus kiegészítés” szakasz a tulajdonos által jóváhagyott eltéréseket rögzíti; ahol eltér a magtól, abban a repóban az nyer. [CI: `agents-core`, a szakasz nem számít bele a mag hash-ébe]
+- **R0.7** (tulajdonosi döntés, 2026-12-08) Egy repó `AGENTS.md`-jének végén álló „Repó-specifikus kiegészítés” szakasz a tulajdonos által jóváhagyott eltéréseket rögzíti; ahol eltér a magtól, abban a repóban az nyer. [kézi; CI: az `agents-core` csak a mag hash-ét ellenőrzi, a szakaszt és a jóváhagyását nem]
   - Ez NEM jelenti, hogy a szakasz tulajdonosi jóváhagyás nélkül bővíthető.
 
 ## 1. Munkamenet, ág, PR (részletek: [`docs/coordination.md`](https://github.com/ubuntuokos/CFA4-editor/blob/main/docs/coordination.md))
@@ -111,6 +111,7 @@ Ez minden fejlesztési szabály előtt áll: összeomlás javítása előbb jön
 - **R3.1 helyett – licenckivétel:** ennek a repónak a licence MIT OR Apache-2.0, nem GPL-3.0-or-later; az R3.2–R3.5 itt is érvényes. Függőség csak megengedő licenccel (`cargo deny check licenses`). [CI: `scripts/check-licence.sh`, `cargo deny`]
 - **R6.1 helyett – kapuk:** commit előtt a README „Ellenőrzés” parancsai futnak (Python-sématesztek, `scripts/check-licence.sh`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check licenses sources`). Csak zöld állapotot commitolsz. [CI: `CFA4 SDK checks`]
 - **R6.2 alóli kivétel:** a kis SDK-workspace CI-je PR-on automatikusan fordít és tesztel. [CI]
+- **R1.8, R1.9, R1.16:** a `cfa4-branch-ownership` ellenőrzés csak a CFA4-editorban és a CFA4-AI_modulesban fut; itt ezek a szabályok kézik. [kézi]
 - **R5.12** paritástesztje (`human_only`) csak a CFA4-editorban fut; itt a szabály kézi. [kézi]
 
 ### SDK-szabályok

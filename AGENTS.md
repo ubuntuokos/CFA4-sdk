@@ -112,6 +112,7 @@ Ez minden fejlesztési szabály előtt áll: összeomlás javítása előbb jön
 - **R6.1 helyett – kapuk:** commit előtt a README „Ellenőrzés” parancsai futnak (Python-sématesztek, `scripts/check-licence.sh`, `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`, `cargo deny check licenses sources`). Csak zöld állapotot commitolsz. [CI: `CFA4 SDK checks`]
 - **R6.2 alóli kivétel:** a kis SDK-workspace CI-je PR-on automatikusan fordít és tesztel. [CI]
 - **R1.8, R1.9, R1.16:** a `cfa4-branch-ownership` ellenőrzés csak a CFA4-editorban és a CFA4-AI_modulesban fut; itt ezek a szabályok kézik. [kézi]
+- **R3.5, R4.2, R5.9:** a `test_independence.py`, a `cargo xtask assets` és a `cargo xtask layers` csak a CFA4-editorban és a CFA4-AI_modulesban fut; itt ezek a szabályok kézik. [kézi]
 - **R5.12** paritástesztje (`human_only`) csak a CFA4-editorban fut; itt a szabály kézi. [kézi]
 
 ### SDK-szabályok

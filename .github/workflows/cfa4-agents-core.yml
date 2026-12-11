@@ -1,0 +1,27 @@
+name: CFA4 agent rules core
+
+# Non-compiling check: AGENTS.md is the shared CFA4 core (reference: CFA4-editor),
+# and the first line of CLAUDE.md is @AGENTS.md (CFA4-DEV-RULES-SYNC-001).
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  agents-core:
+    name: Agent rules core (AGENTS.md)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 2
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: AGENTS.md matches the shared CFA4 core
+        run: python3 -I scripts/ci/agents_core.py check

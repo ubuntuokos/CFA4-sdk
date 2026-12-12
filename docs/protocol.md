@@ -1,4 +1,4 @@
-# CFA4 AI worker-protokoll, 3. változat
+# CFA4 AI worker-protokoll, 4. változat
 
 > **Állapot:** javaslat, még egyetlen worker sem valósítja meg · **Utolsó átnézés:** 2026-11-08 ·
 > **Változás:** major (3. változat: a CFA4-nek nincs fizetős része, ezért a licenckulcsos vízjel,
@@ -110,6 +110,7 @@ protokollverziót kap. A gazda egyszerre több verziót is támogathat, a közö
 | 1 | Első változat |
 | 2 | `caps.features` (a 2026-11-07-i `caps.post_export` és `caps.limits.watermark_above_height` a 3. változattal kikerült) |
 | 3 | A CFA4-nek nincs fizetős része (2026-11-08): a `caps.post_export`, a `caps.limits.watermark_above_height`, `max_duration_s` és `max_output_height`, valamint a `limit_reached` hibakód minden változatból kikerült (4. pont). Egyébként azonos a 2. változattal. |
+| 4 | Matte-worker (2026-12-12, F1): `caps.features` új értékei `matte`, `recurrent`, `seek`; nem kötelező `run.sequence` (`clip`, `scope` full/preview, `frame`, `state` reset/continue/recover, `warmup`); nem kötelező `result.state` (`epoch`, `frame`); új hibakód `state_stale`. A `matte` kimenet `gray8/gray16/gray32f`, straight alfa, 0..=1; a `foreground` nem premultiplikált. A `continue` csak ugyanazon klip+scope+job előző `state.frame + 1` képkockájára érvényes, különben `state_stale`; megszakítás, `crash` és `model_error` után az állapot érvénytelen (csak `reset`/`recover`). A manifest 7. változata (`behavior.recurrent`) külön PR. |
 
 A manifest verzióját a `manifest_version` mező adja meg, és a séma minden támogatott verziót
 elfogad:

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ubuntuokos/CFA4-sdk/schemas/protocol.schema.json",
   "title": "CFA4 AI worker protocol message",
-  "description": "One JSON-lines message between the CFA4 host and a worker. Protocol version 3 (CFA4 has no paid part: no licence-key watermark, post-export step, usage caps or limit_reached in any version); versions 1 (no caps.features) and 2 are still accepted. Frames travel in shared memory; messages only reference them.",
+  "description": "One JSON-lines message between the CFA4 host and a worker. Protocol version 4 (CFA4 has no paid part: no licence-key watermark, post-export step, usage caps or limit_reached in any version); versions 1 (no caps.features), 2 and 3 are still accepted. Frames travel in shared memory; messages only reference them.",
   "oneOf": [
     { "$ref": "#/$defs/hello" },
     { "$ref": "#/$defs/caps" },
@@ -126,10 +126,10 @@
         },
         "devices": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/device" } },
         "features": {
-          "description": "Version 2. Optional behaviours the worker supports; the host offers only these. cancel: stops a run mid-chunk; progress: sends progress; preview: honours tier preview; resume: continues a job from its last finished chunk.",
+          "description": "Version 2. Optional behaviours the worker supports; the host offers only these. cancel: stops a run mid-chunk; progress: sends progress; preview: honours tier preview; resume: continues a job from its last finished chunk. Version 4: matte (gray matte output, straight alpha 0..1), recurrent (carries state between frames, honours run.sequence), seek (restarts from reset or recover).",
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["cancel", "progress", "preview", "resume"] }
+          "items": { "enum": ["cancel", "progress", "preview", "resume", "matte", "recurrent", "seek"] }
         }
       },
       "if": { "properties": { "protocol": { "const": 1 } } },
@@ -188,6 +188,21 @@
         "tier": { "$ref": "#/$defs/tier" },
         "seed": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
         "range": { "$ref": "#/$defs/frameRange" },
+        "sequence": {
+          "description": "Version 4, recurrent workers only. reset: fresh state (seek, range or context change, after cancel); continue: only the frame after result.state.frame of the same clip, scope and job, else error state_stale; recover: rebuild the state from warmup preceding frames.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["clip", "scope", "frame", "state"],
+          "properties": {
+            "clip": { "$ref": "#/$defs/jobId" },
+            "scope": { "enum": ["full", "preview"] },
+            "frame": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "state": { "enum": ["reset", "continue", "recover"] },
+            "warmup": { "type": "integer", "minimum": 1, "maximum": 1024 }
+          },
+          "if": { "properties": { "state": { "const": "recover" } } },
+          "then": { "required": ["warmup"] }
+        },
         "chunk": {
           "type": "object",
           "additionalProperties": false,
@@ -240,6 +255,16 @@
         "watermarked": {
           "description": "True when the worker marked the output (e.g. synthetic-face policy).",
           "type": "boolean"
+        },
+        "state": {
+          "description": "Version 4: the recurrent state held after this run.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["epoch", "frame"],
+          "properties": {
+            "epoch": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+            "frame": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+          }
         }
       }
     },
@@ -302,7 +327,7 @@
         "reply_to": { "$ref": "#/$defs/replyTo" },
         "job": { "$ref": "#/$defs/jobId" },
         "code": {
-          "enum": ["oom", "invalid_input", "model_error", "model_missing", "unsupported", "cancelled", "protocol", "crash"]
+          "enum": ["oom", "invalid_input", "model_error", "model_missing", "unsupported", "cancelled", "state_stale", "protocol", "crash"]
         },
         "message": { "type": "string", "maxLength": 2000 },
         "retryable": { "type": "boolean" }

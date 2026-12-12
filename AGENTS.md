@@ -136,3 +136,27 @@ Ez minden fejlesztési szabály előtt áll: összeomlás javítása előbb jön
    bájtra egyezik a `schemas/` alatti sémával, és a saját ellenőrzője ugyanazt fogadja el,
    amit a `jsonschema` (`tests/test_python_sdk.py`).
 7. **Commit:** egy feladatazonosító commitonként (`S1: …`), csak zöld állapot.
+8. **Beolvasztás.** A `main`-be csak az SDK beolvasztási gazdája olvaszt, és csak a tulajdonos
+   jóváhagyásával (a CFA4-editor R1.7 szerint). Fejlesztő nem olvaszt, nem címkéz, nem
+   rebase-el más PR-ját, és a mainnel, ütközéssel nem foglalkozik: az ütközést a gazda oldja
+   fel („az újabb van érvényben”, soha nem egész fájl `--theirs`). Az SDK beolvasztási
+   gazdáját csak a tulajdonos jelöli ki. (A protokoll „gazda” szava a CFA4 alkalmazást
+   jelenti; ez a pont a beolvasztási gazdáról szól.)
+9. **PR jelzése.** Kész PR-t „Ready for review”-nak jelölsz, és nyitsz egy „Gazda: …” kezdetű
+   Issue-t a beolvasztandó PR-ral (mit változtat, melyik ellenőrzés futott, melyik nem). A PR
+   leírásában `Munkamenet: <hivatkozás>`, a commitok végén `Claude-Session:` (ember vagy más
+   ügynök: `Session: <eszköz> – <név>`). Egy PR = egy téma = egy feladatazonosító. A gazda
+   időrendben (a régebbi PR először) olvaszt, piszkozatot soha, és csak zöld kapuval; egy PR-t
+   senki nem tarthat vissza 2–3 napnál tovább (vagy sorra kerül, vagy visszakerül a
+   fejlesztőhöz okkal és határidővel). Beolvasztás után a gazda lezárja az Issue-t (nem
+   törli).
+10. **Kapu.** Beolvasztás előtt zöld: `Schemas, examples and licence headers`, `Rust SDK (fmt,
+    clippy, tests, licences)`, `Python lint and workflow security`, CodeQL. A kapukat nem
+    kerüli meg senki; ha egy ellenőrzés nem fut, a PR-ban le van írva, miért (például
+    `cargo deny` és `check-licence.sh`).
+11. **Kapcsolat az editorral és az AI_modulesszal.** Az SDK külön tároló és külön gazda; az
+    editor és az AI_modules fejlesztője SDK-fájlhoz a saját PR-jában nem nyúl. Protokollváltozás
+    = új protokoll-/manifestverzió: előbb az SDK PR kerül be, utána az, amelyik az új verziót
+    használja (`Függ: CFA4-sdk #N` a PR leírásában; az érintett gazdák egyeztetnek, nem a
+    fejlesztők). Az AI_modules-beli SDK-másolat az SDK `main`-jéhez igazodik. A CFA4-ből kód
+    nem vehető át, mindent frissen kell írni (1. pont).

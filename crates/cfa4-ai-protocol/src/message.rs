@@ -270,6 +270,52 @@ pub enum Feature {
     Preview,
     /// Continues a job from its last finished chunk.
     Resume,
+    /// Version 4: delivers a `matte` output (gray8/gray16/gray32f, straight alpha, 0..=1).
+    Matte,
+    /// Version 4: carries state between frames; honours [`Run::sequence`].
+    Recurrent,
+    /// Version 4: can restart from `reset` or `recover` at any frame.
+    Seek,
+}
+
+/// Version 4: which kind of run owns a recurrent state.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SequenceScope {
+    Full,
+    Preview,
+}
+
+/// Version 4: what the worker does with its recurrent state before this run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StateMode {
+    /// Start from a fresh state (seek, range change, context change, after cancel).
+    Reset,
+    /// Continue; valid only for the frame after the last result's `state.frame`.
+    Continue,
+    /// Rebuild the state from `warmup` preceding frames.
+    Recover,
+}
+
+/// Version 4: position of a run inside a recurrent sequence (`run.sequence`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Sequence {
+    pub clip: String,
+    pub scope: SequenceScope,
+    pub frame: u64,
+    pub state: StateMode,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warmup: Option<u32>,
+}
+
+/// Version 4: the recurrent state after a run (`result.state`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct StateInfo {
+    pub epoch: u64,
+    pub frame: u64,
 }
 
 /// Worker -> host, answer to [`Hello`].
@@ -335,6 +381,9 @@ pub struct Run {
     pub range: Option<FrameRange>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chunk: Option<Chunk>,
+    /// Version 4, recurrent workers only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sequence: Option<Sequence>,
 }
 
 /// Worker -> host, optional, any number per run.
@@ -372,6 +421,9 @@ pub struct RunResult {
     /// True when the worker marked the output (e.g. synthetic-face policy).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watermarked: Option<bool>,
+    /// Version 4: the recurrent state the worker holds after this run.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<StateInfo>,
 }
 
 /// Host -> worker. The worker answers the run with [`ErrorCode::Cancelled`].
@@ -424,6 +476,8 @@ pub enum ErrorCode {
     ModelMissing,
     Unsupported,
     Cancelled,
+    /// Version 4: the recurrent state does not match the request.
+    StateStale,
     Protocol,
     Crash,
 }

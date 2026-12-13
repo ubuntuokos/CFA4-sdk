@@ -1,0 +1,921 @@
+# Architecture
+
+> **Last reviewed:** 2026-10-27 · **Last updated:** 2026-10-27 · **Change:** minor (Ubuntu 26.04 only: VideoToolbox, Media Foundation and the macOS menu removed) · **Target:** Adobe Premiere Pro 2026 (26.5.2)
+
+CFA4 is a Cargo workspace of small crates with strictly enforced layering. The engine is
+headless: every feature can be reached without a window, and the egui UI is one client among the
+CLI, the JSON control channel and the MCP server.
+
+Design principles:
+
+1. **Engine-first.** Project-changing actions go through `Session::execute(id, params)`.
+2. **Everything is a command.** Stable id, label, menu path, shortcut, parameter doc, `enabled()`
+   predicate with a human-readable reason, and `run()`.
+3. **Exact time.** Integer ticks, rational frame rates. No `f64` seconds in edit math.
+4. **Copy-on-write snapshots.** The project is an `Arc<Project>`. Undo is a stack of snapshots, and
+   background readers (playback, export) hold a snapshot without locking.
+5. **CPU reference, GPU fast path.** The CPU compositor is the oracle. The GPU path is tested
+   against it.
+6. **Pure Rust, from public specifications.** Codecs and containers are written from public
+   specifications by default; a port of an implementation with a permitted licence, recorded in
+   the reused-code register, is allowed ([`docs/rules/assets.md`](../docs/rules/assets.md) §2,
+   [licensing.md](licensing.md) §3, §5).
+
+## 1. Layers
+
+```text
+ L6  apps/cfa4 · apps/cfa4-cli · apps/cfa4-studio-host · apps/cfa4-fetch · apps/cfa4-system-helper
+ L5  ui-egui · automation · store (cfa4-store) · tcsync-io · surface · surface-adapters · platform · gstreamer (cfa4-gstreamer, optional) · ffmpeg (cfa4-ffmpeg, optional) · obs (cfa4-obs)
+ L4  engine
+ L3  render · render-contracts (cfa4-render-contracts) · gpu · export · smart-edit · qc · golden (test-only)
+     DCP validation: dcp-validate · dcp-inspect · DCP mastering: dcpomatic · downloads: fetch-client · account sign-in: account-client
+ L2  tasks (cfa4-tasks) · edit · objtrack · mi · recipe · codecs · interchange · captions · external · credits · speech · tts · tts-text
+ L1  frame · io-core · capture · media · project · audio-dsp · hrtf · text · route (cfa4-route) · audit (cfa4-audit) · tcsync · surface-model · metrics · live · sandbox · usd-probe · model3d · surface-catalog
+ L0  foundation: time · geom · color · bitstream · testkit (dev-dependency only)
+     codecs/containers: isobmff · matroska · mxf · cfb · mpegts · st2110 · ogg · h264 · h264enc · hevc · vp9 · av1 · mpeg2v · dv · lcevc · prores · dnx · apv · dng · aac · ac3 · dts · mpa · opus
+     documents: dcp
+```
+
+Crates are named `cfa4-<dir>` (`crates/time` is `cfa4-time`); new CFA4 crates are named
+`cfa4-<dir>` (`crates/gstreamer` is `cfa4-gstreamer`). The apps are `cfa4`,
+`cfa4-cli` and `cfa4-studio-host`.
+
+| Crate | Layer | Purpose |
+|---|---|---|
+| `time` | L0 | `Tick`, `FrameRate`, `TimeRange`, timecode parse/format (NDF/DF, frames, feet+frames, samples) |
+| `geom` | L0 | `Vec2`, `Rect`, `Affine`, Motion-transform composition |
+| `color` | L0 | colour spaces, transfer functions, YUV↔RGB matrices, LUTs |
+| `bitstream` | L0 | bit reader/writer, Exp-Golomb, emulation prevention |
+| `isobmff` | L0 | MP4/MOV demux and mux |
+| `matroska` | L0 | MKV/WebM demux |
+| `mxf` | L0 | MXF demux and mux (SMPTE ST 377-1): OP1a / OP-Atom, index tables, AVC / VC-3 / ProRes / MPEG-2 identification, PCM / AES3 sound, timecode; ST 429-6 encrypted track files decrypted with keys from an in-memory key ring; writer for OP1a / OP-Atom with VC-3, ProRes, AVC and PCM ([README](../crates/mxf/README.md)) |
+| `dcp` | L0 | Digital Cinema Package documents: SMPTE and Interop asset map, volume index, packing list and composition playlist read into a serde model, problems as positioned issues (DCP-02); Key Delivery Messages (ST 430-1) opened with the recipient's RSA key ([README](../crates/dcp/README.md)) |
+| `cfb` | L0 | Compound File Binary ([MS-CFB] structured storage) reader and writer, the container of AAF ([README](../crates/cfb/README.md)) |
+| `mpegts` | L0 | MPEG-2 Systems demux and mux (H.222.0): transport streams (188 / 192-byte BDAV / 204), program streams (MPEG-2 / MPEG-1, VOB, MOD), PSI, PES, PTS / PCR, access-unit index built on open; the transport stream muxer admits every packet against the T-STD buffers (TB, MB / EB, audio B) of the stream's declared video / audio parameters, with PCR packets in idle stretches ([README](../crates/mpegts/README.md)) |
+| `st2110` | L0 | SMPTE ST 2110 essence formats for the live studio: RTP packets, SDP (`ts-refclk`, `mediaclk`, `fmtp`), ST 2110-20 video packing and reassembly (GPM / BPM, interlace, 4:2:0, key), the -21 / -10:2022 SDP parameters; no sockets or clocks yet ([README](../crates/st2110/README.md)) |
+| `ogg` | L0 | Ogg demux (RFC 3533), Ogg Opus timing (RFC 7845 granules, pre-skip, end trimming), Vorbis headers |
+| `h264`, `h264enc` | L0 | H.264 decoder; H.264 encoder |
+| `hevc` | L0 | H.265 Main/Main 10 decoder |
+| `heif` | L0 | HEIF / HEIC still-image container reader: items, grids, transforms, alpha references ([README](../crates/heif/README.md)) |
+| `prores` | L0 | ProRes decoder and encoder |
+| `dnx` | L0 | DNxHD / DNxHR (SMPTE ST 2019-1 VC-3) decoder and DNxHR encoder |
+| `hap` | L0 | Hap video decoder: `Hap1`, `Hap5`, `HapY`, `HapM`, `HapA`; Snappy, chunks, DXT1 / DXT5 / RGTC1 / scaled YCoCg textures to RGBA ([README](../crates/hap/README.md)) |
+| `dirac` | L0 | Dirac and SMPTE VC-2 (ST 2042-1) decoder: VC-2 low-delay and high-quality pictures, all seven wavelets, symmetric and asymmetric transforms, 4:4:4 / 4:2:2 / 4:2:0 up to 16 bits, field coding; Dirac core syntax with arithmetic coding and overlapped block motion compensation ([README](../crates/dirac/README.md)) |
+| `ffv1` | L0 | FFV1 (IETF RFC 9043) lossless video decoder: versions 0, 1, 3, Golomb Rice and range coding, YCbCr / RGB, 8-16 bit, slices ([README](../crates/ffv1/README.md)) |
+| `huffyuv` | L0 | Huffyuv (`HFYU`) lossless video decoder: YUY2, RGB24, RGBA; left, gradient and median prediction; interlaced ([README](../crates/huffyuv/README.md)) |
+| `msvideo` | L0 | Microsoft Video 1 and Microsoft RLE video decoders (AVI, Matroska), ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/msvideo/README.md)) |
+| `bink` | L0 | Bink 1 video (revisions `b`, `f`–`k`, alpha) and RDFT / DCT audio decoders and the `.bik` demuxer, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/bink/README.md)) |
+| `lagarith` | L0 | Lagarith (`LAGS`) lossless video decoder: RGB24, RGBA, YUY2, YV12; range coder with zero runs; solid frames; ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/lagarith/README.md)) |
+| `dvbsub` | L0 | DVB subtitle (ETSI EN 300 743) bitmap decoder: page, region, CLUT and object segments, 2/4/8-bit pixel codes, RGBA output; the `S_DVBSUB` Matroska and MPEG-TS payload ([README](../crates/dvbsub/README.md)) |
+| `vobsub` | L0 | VobSub reader: `.idx` text, `.sub` program-stream units, DVD sub-picture unit decoder, zlib blocks of Matroska `S_VOBSUB` ([README](../crates/vobsub/README.md)) |
+| `svq1` | L0 | Sorenson Video 1 (`SVQ1`) video decoder: quad-tree vector quantisation with multi-stage codebooks, half-pel motion compensation with one or four vectors; ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/svq1/README.md)) |
+| `pgs` | L0 | PGS (Blu-ray Presentation Graphic Stream) bitmap subtitle decoder: segments, run-length objects, YCrCb palettes, cropping, display sets to RGBA bitmaps with 90 kHz timing; `.sup` reader and Matroska blocks; own code from the public format description ([README](../crates/pgs/README.md)) |
+| `msmpeg4` | L0 | Microsoft MPEG-4 v1 / v2 / v3 (`MPG4`, `MP42`/`DIV2`, `MP43`/`DIV3`, `V_MPEG4/MS/V3`) video decoder: VLC/RL coefficient decoding, DC/AC prediction, median motion vectors, half-pel compensation; ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/msmpeg4/README.md)) |
+| `indeo45` | L0 | Intel Indeo Video Interactive 4 and 5 (`IV41`, `IV50`) video decoders: wavelet bands, slant / Haar transforms, motion compensation, B-frames (Indeo 4); ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/indeo45/README.md)) |
+| `indeo3` | L0 | Intel Indeo 3 (`IV31`, `IV32`) video decoder: vector quantisation, run-length cells, motion compensation; ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/indeo3/README.md)) |
+| `flic` | L0 | Autodesk Animator FLI / FLC (`.fli`, `.flc`) 8-bit paletted video decoder, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/flic/README.md)) |
+| `indeo` | L0 | Intel Indeo video decoders (Indeo 2 `RT21` so far; Indeo 3, 4, 5 to follow); ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/indeo/README.md)) |
+| `svq3` | L0 | Sorenson Video 3 (SVQ3, `SVQ3`) video decoder: intra 4x4 / 16x16, P and B pictures with full-, half- and third-pel motion compensation, the watermark key of the sequence header; ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/svq3/README.md)) |
+| `cinepak` | L0 | Cinepak (`cvid`) video decoder: V1 / V4 codebooks (4- and 6-element), strips, inter frames, 8-bit palette video; ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/cinepak/README.md)) |
+| `thp` | L0 | Nintendo THP movie layout, its JPEG video decoder (baseline, no byte stuffing, no restart markers, ffmpeg `simple_idct`) and THP ADPCM sound, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/thp/README.md)) |
+| `mobiclip` | L0 | Nintendo MobiClip (`.moflex`): MOFLEX container, the MobiClip video decoder, FastAudio / IMA ADPCM (MOFLEX) / PCM sound, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/mobiclip/README.md)) |
+| `utvideo` | L0 | Ut Video lossless video decoder: 8-bit YUV 4:2:0 / 4:2:2 / 4:4:4, RGB, RGBA; slices; left, gradient and median prediction ([README](../crates/utvideo/README.md)) |
+| `magicyuv` | L0 | MagicYUV (`MAGY`, `M8..` / `M0..` / `M2..` / `M4..`) lossless video decoder: 8-bit RGB / RGBA / YUV / YUVA / grey, 10-bit YUV / grey, 10- to 14-bit RGB / RGBA; slices; left, gradient and median prediction; interlaced; ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/magicyuv/README.md)) |
+| `realvideo` | L0 | RealVideo 1.0 / 2.0 (RV10, RV20) decoder, H.263-based with B-frames and the RV20 loop filter, and RealVideo 3.0 / 4.0 (RV30, RV40, H.264-like), ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/realvideo/README.md)) |
+| `realmedia` | L0 | RealMedia (`.rm`, `.rmvb`) demuxer: header chunks, index, packet sync, video frame reassembly and RealAudio packet deinterleaving, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/realmedia/README.md)) |
+| `realaudio` | L0 | RealAudio decoders: Cook (RealAudio G2), SIPR, RealAudio 1.0 (14.4) and 2.0 (28.8), ATRAC1, ATRAC3, ATRAC3plus and ATRAC9 and RealAudio Lossless (RALF), ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/realaudio/README.md)) |
+| `atracenc` | L0 | ATRAC3 encoder and the AT3 (RIFF WAVE) writer for the AT9/AT3 converter (Tools ▸ Audio Tools), ported from atracdenc 0.2.3 (LGPL-2.1-or-later) ([README](../crates/atracenc/README.md)) |
+| `sstp` | L0 | MPEG-4 Simple Studio Profile (Sony HDCAM SR / SRMASTER) intra video decoder: 10-bit 4:2:2, 4:4:4 and RGB, DCT and DPCM macroblocks, ported from FFmpeg (LGPL-2.1-or-later) ([README](../crates/sstp/README.md)) |
+| `cavs` | L0 | AVS1-P2 (GB/T 20090.2, Chinese AVS) Jizhun profile decoder: I / P / B pictures, quarter-sample MC, 2D-VLC residuals, deblocking, ported from FFmpeg (LGPL-2.1-or-later) ([README](../crates/cavs/README.md)) |
+| `avs2` | L0 | AVS2-P2 (IEEE 1857.4, GB/T 33475.2) Main / Main 10 decoder: quadtree CUs up to 64×64, I / P / B / F pictures, AMP, NSQT, SDIP, DHP, WSM, secondary transform, deblocking, SAO, ALF, 8- and 10-bit coding, ported from davs2 1.7 (GPL-2.0-or-later) ([README](../crates/avs2/README.md)) |
+| `avs3` | L0 | AVS3-P2 (IEEE 1857.10, GB/T 33475.2) baseline decoder (profiles 0x20 / 0x22): quadtree / binary / EQT coding units up to 128×128, I / P / B pictures, affine, UMVE, AMVR, EMVR, SMVD, HMVP, TSCPM, IPF, secondary transform, weighted quantisation, deblocking, SAO, ALF, 8- and 10-bit coding, ported from uavs3d 1.2 (BSD-3-Clause) ([README](../crates/avs3/README.md)) |
+| `evc` | L0 | MPEG-5 EVC (ISO/IEC 23094-1) Baseline profile decoder: quad-tree coding units, the Baseline intra and inter tools, deblocking, temporal-id reference structure, 4:0:0 / 4:2:0 at 8–12 bits, ported from Samsung xevd (BSD-3-Clause) ([README](../crates/evc/README.md)) |
+| `canopus` | L0 | Canopus HQ, HQA and HQX intra video decoder (8-bit 4:2:2 with alpha, 12-bit 4:2:2 / 4:4:4 with alpha), ported from FFmpeg (LGPL-2.1-or-later) ([README](../crates/canopus/README.md)) |
+| `theora` | L0 | Theora (VP3 family) video decoder, ported from FFmpeg (LGPL-2.1-or-later), format from the open Xiph specification ([README](../crates/theora/README.md)) |
+| `apv` | L0 | Advanced Professional Video (IETF RFC 9924) decoder and encoder ([README](../crates/apv/README.md)) |
+| `jxl` | L0 | JPEG XL decoder (ISO/IEC 18181): safe port of jxl-oxide, VarDCT and Modular, all restoration filters, patches, splines, noise; first frame of a file to interleaved floats; animation, ICC colour and encoder: #138–#141 ([README](../crates/jxl/README.md)) |
+| `dng` | L0 | DNG / CinemaDNG camera RAW decoder: TIFF container, uncompressed and lossless JPEG raw data, DNG processing to linear Rec. 709 ([README](../crates/dng/README.md)) |
+| `av1` | L0 | AV1 decoder (Main profile; bit-exact with libdav1d; see its README for the stage table) |
+| `mpeg2v` | L0 | MPEG-2 video (Main / 4:2:2 profile; frame and field pictures, dual prime) and MPEG-1 video decoder ([README](../crates/mpeg2v/README.md)) |
+| `dv` | L0 | DV video decoder: DV25 / DVCAM 4:1:1 and 4:2:0, DVCPRO 25 / 50, DVCPRO HD 1080i and 720p, 8-8 and 2-4-8 DCT ([README](../crates/dv/README.md)) |
+| `lcevc` | L0 | MPEG-5 LCEVC: finds enhancement data (T.35 SEI in H.264 / HEVC, `lvc1` tracks, TS stream type 0x36) and decodes it (LCEVCdec 4.3.1 port) ([README](../crates/lcevc/README.md)) |
+| `aac` | L0 | AAC-LC decoder and encoder |
+| `ac3` | L0 | AC-3 (ATSC A/52) decoder ([README](../crates/ac3/README.md)) |
+| `dts` | L0 | DTS core, DTS-HD MA / HRA decoder, FFmpeg-derived, LGPL-2.1-or-later ([README](../crates/dts/README.md)) |
+| `iab` | L0 | Immersive Audio Bitstream (SMPTE ST 2098-2, DCP / IMF object audio): parser, DLC lossless decoder and encoder, loudspeaker renderer, writer ([README](../crates/iab/README.md)) |
+| `mpa` | L0 | MPEG-1/2 Audio Layer I and II (MP1 / MP2) decoder ([README](../crates/mpa/README.md)) |
+| `speex` | L0 | Speex decoder (narrowband, wideband, ultra-wideband, VBR / DTX, in-band stereo), ported from the BSD-3-Clause libspeex 1.2.1 ([README](../crates/speex/README.md)) |
+| `adpcm` | L0 | G.711 μ-law / A-law, G.722, IMA ADPCM (WAV, QuickTime `ima4`) and Microsoft ADPCM decoders ([README](../crates/adpcm/README.md)) |
+| `amr` | L0 | AMR-NB and AMR-WB speech decoders, ported from opencore-amr (Apache-2.0) ([README](../crates/amr/README.md)) |
+| `g729` | L0 | ITU-T G.729 speech decoder with Annex B comfort noise, ported from bcg729 (GPL-3.0-or-later) ([README](../crates/g729/README.md)) |
+| `mace` | L0 | Apple MACE 3:1 and 6:1 audio decoders (QuickTime), ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/mace/README.md)) |
+| `truespeech` | L0 | DSP Group TrueSpeech speech decoder (WAV, AVI, Matroska), ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/truespeech/README.md)) |
+| `ilbc` | L0 | iLBC (RFC 3951) speech decoder, ported from WebRTC's fixed-point libilbc (BSD-3-Clause) ([README](../crates/ilbc/README.md)) |
+| `qcelp` | L0 | QCELP-13K (IS-733) speech decoder and QCP file reader, ported from FFmpeg (LGPL-2.1-or-later) ([README](../crates/qcelp/README.md)) |
+| `tta` | L0 | TTA (True Audio) lossless audio decoder, ported from libtta (LGPL-3.0) ([README](../crates/tta/README.md)) |
+| `twinvq` | L0 | NTT TwinVQ (VQF) and Voxware MetaSound audio decoder, all nine VQF modes and the MetaSound modes, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/twinvq/README.md)) |
+| `twinvq` | L0 | NTT TwinVQ (VQF) audio decoder, all nine VQF modes, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/twinvq/README.md)) |
+| `yamaha-oki` | L0 | Yamaha ADPCM (WAV 0x0020) and Dialogic OKI ADPCM (WAV 0x0010) decoders, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/yamaha-oki/README.md)) |
+| `nstream` | L0 | Nintendo BRSTM / BFSTM / BCSTM audio streams: header, block walk, PCM and DSP ADPCM sound, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/nstream/README.md)) |
+| `adx` | L0 | CRI ADX (`.adx`) ADPCM audio decoder, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/adx/README.md)) |
+| `cfx` | L0 | CFX restricted spatial expression language: parser, type checker, bytecode compiler, fuel-limited VM; pure Rust, no I/O in the language ([README](../crates/cfx/README.md); plan `CFA4-AX-INTERPRETER-001`) |
+| `hca` | L0 | CRI HCA (`.hca`) MDCT audio decoder with the keyed cipher, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/hca/README.md)) |
+| `shorten` | L0 | Shorten (`.shn`) lossless audio decoder, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/shorten/README.md)) |
+| `tak` | L0 | TAK (Tom's lossless Audio Kompressor) decoder, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/tak/README.md)) |
+| `smacker` | L0 | Smacker (`.smk`, SMK2 and SMK4) demuxer, paletted 4×4-block video decoder and packed Huffman audio decoder, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/smacker/README.md)) |
+| `musepack` | L0 | Musepack SV7 and SV8 audio decoder, ported from the reference library libmpcdec (BSD-3-Clause) in its floating-point build ([README](../crates/musepack/README.md)) |
+| `acm` | L0 | Interplay ACM audio decoder, ported from FFmpeg (ISC and LGPL-2.1-or-later, owner-approved exception) ([README](../crates/acm/README.md)) |
+| `amv` | L0 | AMV video (JPEG variant), IMA ADPCM audio and the `.amv` chunk layout, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/amv/README.md)) |
+| `roq` | L0 | id RoQ video and DPCM audio decoders and the `.roq` chunk layout, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/roq/README.md)) |
+| `mve` | L0 | Interplay MVE video (8-bit palette and 16-bit) and DPCM / PCM audio decoders and the `.mve` chunk layout, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/mve/README.md)) |
+| `qdmc` | L0 | QDesign Music Codec 1 (QDMC) audio decoder, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/qdmc/README.md)) |
+| `qdm2` | L0 | QDesign Music 2 audio decoder, ported from FFmpeg (LGPL-2.1-or-later, owner-approved exception) ([README](../crates/qdm2/README.md)) |
+| `testkit` | L0 | test-only helpers, used only as a dev-dependency: ffmpeg/ffprobe discovery, fixture dirs, golden images ([testing.md](testing.md)) |
+| `io-core` | L1 | `cfa4-io-core`: shared media I/O core (CFA4-DECKLINK-READY-001 R1): the PTP state reader (`ptp4l` through `pmc`, TAI time, ST 2110 sender clock signalling), used by the live studio and later media I/O hosts; next the versioned frame ring ([README](../crates/io-core/README.md)) |
+| `anc` | L0 | `cfa4-anc`: ancillary data packets (ST 291 and relatives) for the SDI area and ST 2110-40 (CFA4-DECKLINK-001 F0.5; skeleton, [README](../crates/anc/README.md)) |
+| `capture` | L1 | `cfa4-capture`: the device-independent capture and playout interface, the HAL (CFA4-DECKLINK-001 F0.5; types and traits, no provider yet, [README](../crates/capture/README.md)) |
+| `frame` | L1 | `VideoFrame` (planar YUV / RGBA8 / linear RGBA f32, colour metadata), `AudioBuffer` |
+| `media` | L1 | `MediaSource` trait, probing/openers, frame cache, generators, stills, image sequences, WAV / Broadcast WAV (PCM, G.711, G.722, ADPCM) |
+| `project` | L1 | document model, effect definitions, keyframes |
+| `audio-dsp` | L1 | loudness metering (BS.1770 / R128), audio effects, channel layouts (BS.775 up/downmix, 5.1 panner), music remix analysis; no dependencies |
+| `hrtf` | L1 | HRTF sets (`.maudhrtf`, built-in SADIE II KU100) and binaural rendering for the headphone monitor: moving sources with near field, virtual loudspeakers 2.0…7.1.4 (port of Maul Audio, MIT; `CFA4-BINAURAL-MONITOR-001`); the spatial scene renderer with TrueHD Atmos and IAB adapters (depends on truehd, iab and, same layer, audio-dsp for its room) |
+| `tcsync` | L1 | external timecode sync: SMPTE LTC frame, biphase-mark encoder and decoder (either direction, varying speed); MIDI Timecode quarter-frame / full-frame generation and parsing; chase state machine (locate, lock, drift re-seek, freewheel, scrub) ([plan](plans/TIMECODE-SYNC-LTC-MTC-2026-11-11.md)); depends only on `time` |
+| `surface-catalog` | L1 | `cfa4-surface-catalog`: hardware control surface catalogue (TOML, one family per file), hardware test reports (`docs/audit/hw/*.yaml`) and the computed support status and editor gate of CFA4-HW-CONTROL-SURFACES-001; no device I/O ([README](../crates/surface-catalog/README.md), [integration annex](plans/CFA4-HW-CONTROL-SURFACES-001-FINAL-1.1-CFA4-ILLESZTES.md)) |
+| `surface-model` | L1 | `cfa4-surface-model`: control surface types shared by the engine and the device I/O: `SurfaceEvent` / `SurfaceInput` (button, absolute 7/14-bit, relative with its encoding, jog, shuttle, touch, program change, pitch bend, SysEx, raw), `SurfaceFeedback`, `DeviceId`, device state and counters; serde only ([ADR 0012](adr/ADR-0012-control-surface.md)) |
+| `text` | L1 | text engine: font database (bundled OFL fonts + system fonts), shaping (harfrust), bidi, line breaking, paragraph layout, glyph/path rasteriser, strokes ([crates/text/README.md](../crates/text/README.md)) |
+| `route` | L1 | `cfa4-route`: compute router: per-task choice of backend and device (GPU, NPU, CPU) from the routing table (`routing.toml`), the `/sys` device probe and the user's preferences, with reasons and fallback order; backend catalogue (implemented / planned, vendor-locked) and the vendor-neutrality coverage report; no `unsafe`, no workspace dependencies ([ADR 0004](adr/ADR-0004-compute-routing.md), [README](../crates/route/README.md)) |
+| `metrics` | L1 | image fidelity metrics for output comparison (docs/gaps.md G1): CIEDE2000 ΔE between sRGB images, SSIM of planes; depends on `color` only ([README](../crates/metrics/README.md)) |
+| `cinema-pkg` | L1 | digital cinema / IMF package identifiers and names (CINECERT WP08, WP09, WP13): MXF-DIGEST of track files, IMF virtual track fingerprint, offline ISDCF registry snapshot and naming-convention checker, verified resumable delivery, read-only DCP drive check, provenance report and BagIt archive bags; depends on `sha1`, `sha2`, `roxmltree`, `serde_json`, `chrono` only ([README](../crates/cinema-pkg/README.md)) |
+| `cinema-acceptance` | L3 | test-only: CineCert pre-release acceptance tests (plan ch. 8) on exported DCP / IMF packages with `cinema-pkg` and the external oracles; empty library, dev-dependencies only ([README](../crates/cinema-acceptance/README.md)) |
+| `live` | L1 | `cfa4-live`: live graphics plumbing (credits plan C10): the live page server for OBS's Browser Source on **127.0.0.1 only** (the program picture as a transparent PNG, status, the cue's sound with byte ranges; other host names and methods refused), an obs-websocket 5 client over a minimal RFC 6455 WebSocket client; no rendering and no workspace dependencies ([README](../crates/live/README.md), [credits.md](credits.md)) |
+| `sandbox` | L1 | run-time security layer ([CFA4-SECURITY-001](plans/CFA4-SECURITY-001.md) B1): Landlock + seccomp profile of every CFA4 process kind (GUI, engine, media host, studio host, downloader, plug-in host, model converter), strict by default (D4), the report behind `security.status`; no `unsafe` (safe `landlock` and `seccompiler` crates), no workspace dependencies ([README](../crates/sandbox/README.md)) |
+| `expr` | L1 | `cfa4-expr`: the expression engine of CFA4-VFX-001 VFX-4 (one expression core, D-2): After Effects-style property expressions on boa (array maths by source rewrite, `wiggle`/`random` seeded by layer and property, `valueAtTime`, `loopIn/Out`), reading other properties only through the `Host` trait; deterministic, with a count-of-VM-instructions work budget instead of a clock, no `unsafe`; depends on `cfa4-time` only ([README](../crates/expr/README.md), [audit](plans/CFA4-VFX-001-VFX-4-EXPRESSION-CORE-AUDIT.md)) |
+| `model3d` | L1 | `cfa4-model3d`: glTF 2.0 / GLB, OBJ and STL readers ([CFA4-OPENUSD-3D-001](plans/CFA4-OPENUSD-3D-001-1.1.md) U1): hierarchy, transforms, cameras, mesh statistics, animation clips, an unsupported-report and SHA-256 of the file and its dependencies; own safe-Rust parsers (no `gltf`/`tobj`/`stl_io` crates, so no unmaintained dependency), size and count limits, never panics (mutation tests); U3a export ([CFA4-OPENUSD-3D-EXPORT-001](plans/CFA4-OPENUSD-3D-EXPORT-001-1.0.md)): positions and triangles read back through glTF accessors, GLB / glTF+BIN / OBJ / binary STL writers, a loss report before every write, deterministic bytes, temp file and rename |
+| `usd-probe` | L1 | `cfa4-usd-probe`: host side of the OpenUSD probe worker (G-USD-1, [CFA4-OPENUSD-SOURCEBUILD-001](plans/CFA4-OPENUSD-SOURCEBUILD-001-0.1.md) S5): runs `workers/usd-probe` as a separate process under the `cfa4-sandbox` launcher, bounds time, memory and output, turns every worker failure into an `Err`; no OpenUSD linkage in Rust, no `unsafe`, optional (not part of CI) |
+| `ctx` | L2 | `cfa4-ctx`: output budget core of `CFA4-APP-CONTEXT-MODE-001` C1 ([ADR 0017](adr/ADR-0017-context-budget.md)): classifier (JSON, log, text), summaries that keep the structure of JSON and every failure line of a log, bounded in-memory handle store with paging (`ctx://`), fail-open; pure logic, no database, no I/O, no `unsafe`; used by `cfa4-automation` (`cfa4-cli mcp --budget`) |
+| `tasks` | L2 | `cfa4-tasks`: CFA4-wide task and resource infrastructure (ACS, [ADR 0008 in the AI repo](../docs/plans/CFA4-ADAPTIVE-CAPABILITY-001-osszevetes.md)): nominal and current resources kept apart (RAM, cgroup limits, PSI, VRAM from sysfs), the resource manager with atomic reservations and waiting reasons, the monitor with hysteresis, the execution-path planner with time estimates, the task queue (classes, priorities, timed starts in IANA zones through `chrono` with the IANA database bundled in `jiff`, leases, missed-start decisions); no `unsafe`, depends on `cfa4-route` for the device probe |
+| `preview` | L2 | `cfa4-preview`: preview planning (F3 of `CFA4-FINAL-PLAN`): quality tiers Draft/Standard/HQ/Frame with a cost model, adaptive quality choice and follow-up from measured frame times, render-time estimate, deterministic cache keys with a render-contract version, A/B compare plan, panic isolation; pure logic, no UI ([README](../crates/preview/README.md)) |
+| `render-contracts` | L3 | `cfa4-render-contracts`: render contracts v0 (phase C0 of `CFA4-RENDER-INTEGRATION-PLAN-001`): names the Frame ABI, job API and conversion types of `cfa4-frame`, `cfa4-tasks` and `cfa4-route` in one place and adds the thin new types (matte plane, capability decision, audio channel layout, worker protocol messages, capture trait); contract tests pin the shapes; no `unsafe`, no renderer, no queue |
+| `audit` | L1 | `cfa4-audit`: CFA4 common audit trail, AU-1 ([ADR 0008](adr/ADR-0008-cfa4-audit.md), [plan](plans/CFA4-AUDIT-001-1.0.md)): canonical form (RFC 8785, no floats) and SHA-256 hash of an audit event, **no database**; shared vectors `tests/vectors/audit/v1`, also read by the Python `cfa4_audit`. |
+| `plan-review` | L2 | `cfa4-plan-review`: Plan Review, PLR-F1 ([plan](plans/CFA4-DEV-PLANNOTATOR-001-F0-TERV.md), [ADR 0017](adr/ADR-0017-human-only-parancsok.md)): plan intake check, `Not Provided` rule, Markdown block model and content hash; **no I/O**. |
+| `store` | L5 | `cfa4-store`: CFA4's PostgreSQL client ([plan](plans/CFA4-TASKSTORE-PG-001.md), PG-1/PG-2): pool (`tokio-postgres` + `deadpool-postgres`, Unix socket), embedded migrations with one step back, the `cfa4-db-setup` cluster setup command, the `tasks` schema, and the `TaskBackend` trait with PostgreSQL and in-memory implementations of the `cfa4-tasks` queue; a missing server is a handled error, editing and playback never need it; no `unsafe` ([README](../crates/store/README.md)) |
+| `edit` | L2 | pure edit algebra (insert, overwrite, razor, ripple, roll, slip, slide, rate stretch…; text-based editing: `edit::transcript`) |
+| `motion` | L2 | `cfa4-motion`: the motion primitives the editor lacks (F2 of `CFA4-FINAL-PLAN`): curved motion path at constant speed baked into ordinary position keyframes, text stagger timing in exact ticks, golden tests of the existing easing curves, and the mapping of recipe motion onto the native parameters; pure logic, no UI ([README](../crates/motion/README.md)) |
+| `credits` | L2 | credits sequences from a spreadsheet: CSV/TSV reader, page / content / letter styles, layout into graphic clips (rolls and cards) ([README](../crates/credits/README.md), [credits.md](credits.md)) |
+| `speech` | L2 | speech-to-text: `Transcriber` trait, Whisper model catalogue (downloads run in `cfa4-fetch`), pure-Rust Whisper inference on candle with word timestamps (feature `whisper`), speaker labelling ([transcripts.md](transcripts.md)) |
+| `tts` | L2 | text to speech: `Voice` trait, voice catalogue, pause markers, built-in formant voices; Kokoro-82M natural voices on candle and their pinned package catalogue (feature `kokoro`). Same-layer edge to `tts-text` |
+| `tts-text` | L2 | text front end for narration: normalizer (numbers, money, dates, acronyms, pauses) and English pronunciation (CMUdict + letter-to-sound) to Kokoro phonemes |
+| `codecs` | L2 | container + codec hub: MP4/MOV, MKV, MXF, Ogg and MPEG TS / PS / video elementary stream sources, GOP-aware seeking, decoder registry, audio decoding |
+| `interchange` | L2 | EDL, FCP7 XML, FCPXML, OTIO, AAF (on `cfb`) and OMF 2.0 import/export (no file I/O; the engine supplies rendered audio essence) ([README](../crates/interchange/README.md)) |
+| `rawadapter` | L2 | Camera RAW adapter protocol (plan [CFA4-PROCODEC-002](plans/CFA4-PROCODEC-002-2026-11-11.md) 11.1): a vendor SDK runs in a separate adapter program (own process group, cleared environment, timeout) and talks versioned, bounded messages over stdin/stdout; crash, hang, garbage and oversized frames become `AdapterError`; includes a mock adapter ([README](../crates/rawadapter/README.md)) |
+| `redline` | L2 | R3D import through the user-installed RED REDline as an external process (plan [CFA4-PROCODEC-002](plans/CFA4-PROCODEC-002-2026-11-11.md) 11.2, [redline.md](development/redline.md)): locate and version check, `--printMeta` parser, import job with progress by frame files, cancel and timeout; own process group, cleared environment ([README](../crates/redline/README.md)) |
+| `render` | L3 | sequence evaluation, CPU compositor, video effects (`effects`, `vfx`; effects needing other frames or tracks read them through `vfx::FxEnv`), transitions, audio mix |
+| `gpu` | L3 | wgpu compositor (WGSL) |
+| `golden` | L3 | test-only: golden-image tests of the CPU renderer and GPU-vs-CPU parity; empty library, dev-dependencies only |
+| `scopes` | L3 | video scope maths: waveform, parade, histogram, YUV / HLS vectorscopes, numeric summaries ([crates/scopes/README.md](../crates/scopes/README.md)) |
+| `qc` | L3 | media quality control: QC profiles (`cfa4-qc-profile/1`, TOML) with mandatory/optional checks and PASS/WARN/FAIL bounds, the versioned QC report (`cfa4-qc-report/1`, JSON) with SHA-256 file identities, tool versions and human review, input and integrity checks on a full decode, loudness / true peak / clipping / silence and black / luma-clipping / contact-sheet analysis, and a verdict that never passes a skipped or failed mandatory check ([media-qc.md](media-qc.md)) |
+| `ingest` | L3 | ingest core: backend-independent recording contract, session state machine, read-only extent view, ingest events, synthetic test backend (plan CFA4-TV-INGEST-RUNDOWN-001, IN-1) |
+| `export` | L3 | render → encode → mux pipeline, progress/cancel |
+| `dcp-validate` | L3 | DCP validation API (DCP-03): `DcpValidator` trait, seven result states and the package verdict, versioned profiles, `cfa4-dcp-report/1` JSON / Markdown report, safe package discovery, native backend ([README](../crates/dcp-validate/README.md)) |
+| `dcp-inspect` | L3 | DCP validation backend (DCP-04) that runs the isolated dcp_inspect reference engine as a separate process: argument array, own process group, private `HOME`/`TMPDIR`, timeout and cancel, `--dump-result` mapped onto the rule catalogue ([README](../crates/dcp-inspect/README.md)) |
+| `fetch-client` | L3 | `cfa4-fetch-client`: the engine's side of downloads ([CFA4-SECURITY-001](plans/CFA4-SECURITY-001.md) D5): the request (files pinned to an `https://` address, size and SHA-256) and progress protocol, finding and starting `cfa4-fetch`, cancelling it; no network code |
+| `account-client` | L3 | `cfa4-account-client`: the engine's side of the account sign-in ([CFA4-ACCOUNT-001](plans/CFA4-ACCOUNT-001-1.0.md)): the request and event protocol of the `cfa4-account` program and the check both sides make (every endpoint on the provider's allowed hosts, no secret in a request); no network code |
+| `dcpomatic` | L3 | DCP mastering with the DCP-o-matic build CFA4 ships (plan [CFA4-DCPOMATIC-001](plans/CFA4-DCPOMATIC-001-FINAL-1.0.md), ADR 0011): `dcpomatic2_create` and `dcpomatic2_cli make-dcp` as separate processes from `/usr/lib/cfa4/dcpomatic/` only (never `PATH`), argument array, own process group, private `HOME`/`TMPDIR`, timeout, cancel and progress ([README](../crates/dcpomatic/README.md)) |
+| `objtrack` | L2 | `cfa4-objtrack`: multi-object box tracking for Object Mask: IoU, constant-velocity Kalman filter, Hungarian assignment and the SORT tracker; pure Rust, depends on `cfa4-geom` only ([plan](plans/OBJECT-MASK-PLAN-001-2026-11-03.md) OM-A4, [README](../crates/objtrack/README.md)) |
+| `approval` | L2 | `cfa4-approval`: approval core and timeline adapter contract (F4 of `CFA4-FINAL-PLAN`, E1-independent part): the six approval states and the append-only ledger (only a person approves, critical changes need confirmation, versions never change, supersede is logged), the `Approved` token as the only way into the timeline gate, review baseline with entity-id diff and Tack, agent session contract, contact-sheet data, the `TimelineAdapter` interface with apply modes and protected keys; pure logic, no UI, no database ([README](../crates/approval/README.md)) |
+| `mi` | L2 | `cfa4-mi`: Media Intelligence core ([plan](plans/CFA4-MEDIA-INTELLIGENCE-001-FINAL-2.0.md)): sampled SHA-256 media identity (`sha256s1`), `Tick` time anchors with the query time relations, provenance classes; pure logic, no database (the `mi` schema lives in `cfa4-store`) ([README](../crates/mi/README.md)) |
+| `recipe` | L2 | `cfa4-recipe`: Recipe & Motion Engine core (F1 of `CFA4-FINAL-PLAN`): declarative recipe schema, parser and validator with stable error codes, determinism lint, versioned registry with search and duplicate detection, folder loading without symlinks or path escape; pure logic, no UI, no database ([README](../crates/recipe/README.md)) |
+| `smart-edit` | L3 | `cfa4-smart-edit`: Smart Cut / Smart Render planning: media capability registry (WP-01), later GOP index and render plans; decides, never executes ([plan](plans/CFA4-SMART-CUT-RENDER-R1.md), [baseline](audit/smart-edit-baseline.md), [README](../crates/smart-edit/README.md)) |
+| `engine` | L4 | `Session`, command registry, undo history, media pool, jobs, interchange glue |
+| `ui-egui` | L5 | the egui frontend: docking, panels, timeline, monitors, playback, control-channel handlers |
+| `gstreamer` | L5 | `cfa4-gstreamer`: optional GStreamer backend (feature `gstreamer`): installation probe with plugin licences, media discovery; supplements the Rust engine ([ADR 0002](adr/ADR-0002-gstreamer-backend.md), [README](../crates/gstreamer/README.md)) |
+| `ffmpeg` | L5 | `cfa4-ffmpeg`: FFmpeg (≥ `MIN_VERSION`, from `packaging/ffmpeg-version.env`; GPL-3 build) supplementary backend (feature `ffmpeg`): probe with licence and restricted-codec check, native-bit-depth decoding of what the engine cannot read yet, first fallback before GStreamer, `ffmpeg` route ([ADR 0005](adr/ADR-0005-media-backends.md), [README](../crates/ffmpeg/README.md)) |
+| `obs` | L5 | `cfa4-obs`: live studio core (CFA4-LIVE-STUDIO-001 S0–S1): the `StudioBackend` trait, scenes of still and moving layers (frame-ring feeds of a playing video and of the live graphics program), the libobs 33.0.1 binding (loaded at run time; `unsafe` only in `libobs::sys`, ADR 0001 addendum 2026-11-07; scenes of a CFA4 picture source registered from Rust), the pure-Rust software backend (the fallback and the reference compositor of a scene's layers), the shared-memory frame ring and the supervisor of `cfa4-studio-host` ([plan](plans/CFA4-LIVE-STUDIO-001.md), [README](../crates/obs/README.md)) |
+| `tcsync-io` | L5 | `cfa4-tcsync-io`: external timecode sync devices: LTC in and out through cpal (a chosen channel of a chosen device), MIDI Timecode in and out through the ALSA sequencer (client `CFA4`, ports `Timecode In` / `Timecode Out`), and the `SyncManager` that opens what the settings ask for, feeds the chase and returns locate / stop for the player; used by `cfa4-cli serve` ([plan](plans/TIMECODE-SYNC-LTC-MTC-2026-11-11.md)) |
+| `surface` | L5 | `cfa4-surface`: control surface devices: discovery of ALSA sequencer MIDI ports (not System, Midi Through or CFA4's own clients) and of Contour ShuttlePRO / ShuttleXpress through `/sys/class/hidraw` (no read permission is reported, not hidden); reading MIDI from them (`midi_in::MidiReader`: its own sequencer client, hot-plugged ports included, a bounded queue that counts what it drops) and the jog/shuttle devices (`hid_in::HidReader`, one thread per `/dev/hidrawN`, `poll` through `rustix`; `ShuttleDecoder` turns the 5-byte reports into buttons, shuttle position and jog steps); used by `cfa4-cli serve` (`surface.devices`, `surface.monitor`, `surface.learn`, `surfaceAction`) for Settings ▸ Control Surfaces, its MIDI Monitor and its assignments (stored in the engine's `controlSurfaces` preferences, which turn a press into a command), the jog/shuttle profiles' speeds and steps, and faders and knobs on mixer strips (coalesced per pass); encoders and feedback come next ([ADR 0012](adr/ADR-0012-control-surface.md)) |
+| `surface-adapters` | L5 | `cfa4-surface-adapters`: hardware control surface adapter processes ([README](../crates/surface-adapters/README.md), [integration annex](plans/CFA4-HW-CONTROL-SURFACES-001-FINAL-1.1-CFA4-ILLESZTES.md)): the `cfa4-surface-adapter` JSON-lines wire protocol, the adapter loop (one task per device, a panic stays inside it), and the `mirabox-family` adapter (AJAZZ AKP153E and kin through mirajazz on async-hid), run as the child process `cfa4-cli surfaces --adapter mirabox-family` |
+| `automation` | L5 | MCP server (`rmcp`, stdio), headless or bridged to the running app |
+| `platform` | L5 | OS media FFI only: hardware video decoding (NVDEC and VA-API H.264 / HEVC, with our own parsers and DPBs driving the stateless hardware; a no-op elsewhere) behind `codecs::VideoDecoder`, with transparent fallback to our decoders, and NVIDIA NVENC H.264 (opt-in) and H.265 (CFA4's only H.265 encoder; the format exists only where it does) encoding behind `export::VideoEncoder`; H.264 declines to the built-in encoder for what the hardware does not take. The one crate allowed `unsafe` ([ADR 0001](adr/0001-platform-ffi.md), [README](../crates/platform/README.md)) |
+| `cfa4` | L6 | desktop binary: eframe/wgpu window, cpal audio output, file dialogs, TCP control server |
+| `cfa4-cli` | L6 | headless CLI: `exec`, `run`, `inspect`, `describe`, `commands`, `import`, `export`, `render`, `probe`, `mcp`; `--bridge` targets the running app |
+| `cfa4-studio-host` | L6 | the live studio's own process: runs libobs (or the software backend), shows the scene the engine sends (S1: the project's current studio scene, `live.studio.scene.*` / `live.studio.source.*`), writes program frames into the frame ring; started, watched and restarted by the engine (`live.studio.host.*`), so a libobs crash never ends the editor (plan D2) |
+| `cfa4-fetch` | L6 | the downloader process (D5): reads one request on stdin, confines itself with the `fetch` profile of `cfa4-sandbox` (writes only the target directory, TCP out only to port 443 or the configured HTTPS proxy, no program start; refuses to run without the protections, plan D4), downloads over HTTPS (ureq + rustls, HTTPS-only redirects), checks size and SHA-256, reports JSON lines |
+| `cfa4-system-helper` | L6 | the root helper ([ADR-0018](adr/ADR-0018-system-components.md)): closed verbs and components (`gpu-access`, `vaapi-drivers`, `npu-check`), check and plan without root, apply only through `pkexec` with the approved plan's SHA-256, rollback, undo of its own changes only (state file), JSON out |
+
+### What `cargo xtask layers` enforces
+
+The table of layers lives in `xtask/src/main.rs` (`LAYERS`). It also reserves names for planned
+crates. The check reads `cargo metadata` and looks at normal and build dependencies (dev-dependencies
+are exempt):
+
+| Rule | Detail |
+|---|---|
+| Every crate has a layer | A new crate fails the check until it is added to `LAYERS`. |
+| Only downward edges | A crate may not depend on a crate in a higher layer. |
+| Same-layer edges are listed | From L1 up, a same-layer edge must be in `SAME_LAYER`: `media→frame`, `hrtf→audio-dsp`, `project→media`, `project→frame`, `gpu→render`, `export→render`, `export→smart-edit`, `cli→cfa4`, plus a few reserved for planned crates. |
+| L0 codecs stay standalone | L0 crates other than `time`, `geom`, `color`, `bitstream`, `testkit` may depend on no workspace crate except `cfa4-bitstream`. External crates such as `thiserror` and `rayon` are allowed. |
+| No UI/OS crates below L5 | `egui`, `eframe`, `egui-wgpu`, `winit`, `rfd`, `cpal`, `muda` are allowed only in L5 and L6. |
+
+`cargo xtask wasm` (opt-in legacy, not a CI or release gate; nothing needs to build for wasm32) runs
+`cargo check --target wasm32-unknown-unknown` on every L0–L4 crate and the egui UI. CFA4 is Linux-only:
+the browser app `apps/cfa4-web` was removed (#286). `unsafe_code = "forbid"` applies workspace-wide, except in `platform`
+(`deny`, allowed only on its FFI modules; [ADR 0001](adr/0001-platform-ffi.md)).
+
+## 2. Time base
+
+All time is `cfa4_time::Tick(i64)` at `TICKS_PER_SECOND = 254_016_000_000`.
+
+That number divides evenly into the frame duration of every broadcast rate (23.976, 24, 25, 29.97,
+30, 48, 50, 59.94, 60, 120…) and the sample duration of every common audio rate (8 kHz to 192 kHz,
+including the 44.1 kHz family). So frame and sample positions are exact integers, edits never drift
+at 29.97, and audio and video line up to the sample.
+
+| Type | Use |
+|---|---|
+| `Tick` | timeline and media positions and durations |
+| `FrameRate { num, den }` | `frame_duration()`, `tick_of(frame)`, `frame_at(tick)`, `snap(tick)` |
+| `TimeRange` | half-open `start + duration` |
+| Timecode | display only (SMPTE NDF/DF, frames, feet+frames, samples); `parse_timecode` and `format_time` |
+
+Commands take time as `time` (ticks), `frame`, `seconds` or `timecode`; the engine converts once at
+the boundary.
+
+## 3. Data model (`cfa4-project`)
+
+```text
+Project
+├─ root: Bin                         tree of bins
+├─ items: map ItemId → ProjectItem   flat
+│    kind: Media(MediaClip) | Sequence(Sequence) | Subclip{..} | AdjustmentLayer{..} | Graphic{..}
+└─ next_id
+
+Sequence
+├─ settings: frame rate, size, sample rate, …
+├─ video_tracks / audio_tracks: Vec<Track>
+├─ markers, mark_in / mark_out
+Track
+├─ locked, sync lock, targeting, mute/solo/visibility
+├─ items: Vec<TrackItem>             sorted, never overlapping
+├─ transitions: Vec<Transition>
+└─ audio: volume_db, pan, effects (mixer inserts), mixer: MixerStrip
+     (automation mode + lanes, sends, output, record arm, solo safe, input map)
+Sequence (audio) ─ submix_tracks: Vec<Track>, master_volume_db / master_effects / master_mixer
+TrackItem (a clip instance)
+├─ item: ItemId, start (timeline ticks), source_in (media ticks), duration, speed
+├─ link group, label, enabled
+└─ effects: Vec<EffectInstance>      intrinsic Motion/Opacity/Volume… first, then standard effects
+EffectInstance
+├─ effect id, enabled, params: id → constant value or keyframe track
+└─ masks: Vec<Mask>                  path (keyframable Bézier), feather, opacity, expansion, inverted, mode
+```
+
+- **Graphic clips** ([graphics.md](graphics.md)) reference a `Graphic` canvas item; their text and
+  shape layers are hidden `graphic_text` / `graphic_shape` effect instances on the track item.
+- Everything is plain serde data. `Sequence::check()` validates the invariants (no overlaps, unique
+  ids), and the engine runs it after every sequence edit.
+- Timeline positions are sequence ticks; `source_in` and keyframes are in media time, so trims and
+  splits never move keyframes.
+- **Effect definitions are data.** `project::effect::effect_defs()` lists every video effect,
+  audio effect and transition with its parameter schema. The Effects panel tree, the Effect
+  Controls rows and the parameter docs agents see are all generated from it.
+- **Project files** (`.fcproj`) are the project serialised as JSON. Saves are atomic: write a
+  temporary sibling file, then rename it over the target.
+
+## 4. Command system (`cfa4-engine`)
+
+```rust
+pub struct CommandSpec {
+    pub id: &'static str,                 // "sequence.addEdit"
+    pub label: &'static str,              // "Add Edit"
+    pub menu: &'static [&'static str],    // ["Sequence"]; empty = not in menus
+    pub shortcut: Option<&'static str>,   // "Cmd+K" (Cmd = Ctrl on Linux)
+    pub params: &'static str,             // r#"{"time":ticks?}"#, shown to agents
+    pub enabled: fn(&Session) -> Result<(), String>,  // Err carries the reason
+    pub run: fn(&mut Session, &Value) -> Result<Value>,
+    pub journal: bool,                    // false for read-only queries
+}
+```
+
+- All commands are in `crates/engine/src/commands.rs` (`cmd!` for actions, `query!` for read-only
+  queries such as `project.inspect`, `sequence.inspect`, `effects.list`, `jobs.list`). Ids follow
+  the menu structure: `file.*`, `edit.*`, `clip.*`, `sequence.*`, `markers.*`, `timeline.*`,
+  `effects.*`…
+- `Session::execute(id, params)` finds the spec, checks `enabled`, runs it and appends it to the
+  journal.
+- **Undo.** Edits go through `Session::edit(label, |project, state| …)` or
+  `Session::edit_sequence(label, |seq, ctx, state| …)`. These clone the project, apply the closure,
+  and on success push the old `Arc<Project>` with the label onto the undo stack (200 entries).
+  On error nothing changes. `edit.undo` and `edit.redo` swap snapshots. Thanks to structural sharing
+  a snapshot costs little.
+- **Editor state** (`EditorState`: active sequence, playheads, selection, targeting, edit points…)
+  is serde, so agents can read it with `state.inspect`.
+- **Events** (`ProjectChanged`, `Toast`, `OpenSequence`, `OpenSource`) are drained by frontends
+  each frame.
+- **Event log** (`Session::log`, `engine::panels`): every failed top-level command (an error; a
+  disabled one is a warning), messages and error toasts, auto-save errors, and background jobs
+  starting, finishing, failing or being cancelled. Repeats of the newest entry bump its count. The
+  Events panel shows it; `events.list {level?, since?}` and `events.clear` reach it headless.
+- **UI-only commands** (tools, playback, zoom, panels, workspaces) live in
+  `crates/ui-egui/src/menus.rs` (`UI_COMMANDS`). The menu bar is built from the engine registry plus
+  this table, and `menus::invoke` is the single entry point for menus, shortcuts and the control
+  channel.
+
+## 5. Media, render and playback pipeline
+
+```text
+file ──► codecs (MP4/MOV, MKV, audio)        demux + decode, GOP-aware seek
+          │   decoder registry: h264, hevc, vp9, av1, prores, dnx, mjpeg (+ any registered first:
+          │   platform's NVDEC or VA-API H.264 / HEVC, falling back to ours)
+          ▼
+        media::MediaSource ──► frame cache (byte-budgeted LRU, shared)
+          ▼
+        render::render_sequence(project, seq, t, scale)        CPU reference
+          per track bottom→top: map timeline t → media t (speed), fetch frame,
+          standard effects → Motion → Opacity/blend, transitions, composite
+          in linear-light premultiplied f32
+          │
+          └─ render::plan::plan_frame → gpu::GpuCompositor     GPU path
+               layers = decoded YUV/RGBA frames + matrix + opacity + blend mode;
+               anything the shaders don't cover is pre-rendered on the CPU
+          ▼
+        ui-egui frames.rs worker pool ──► monitors (program/source), thumbnails, prefetch
+```
+
+- **Sources.** `media::MediaSource` yields `video_frame(FrameRequest)` and
+  `audio(start, frames, rate)` in media time. Sources are `Send + Sync` and shared by monitors,
+  thumbnails, playback and export. The engine's `MediaPool` creates one per project item, lazily,
+  through registered openers (`codecs::openers()`: MP4/MOV, MKV/WebM, audio files).
+- **Pixel aspect ratio.** Demuxers report it in `VideoStreamInfo::par` (MP4/MOV `pasp`, Matroska
+  display size, MXF aspect ratio, MPEG sequence header / VUI); Interpret Footage's
+  `Interpretation::par` overrides it (`clip.interpretFootage {pixelAspect}`), and
+  `SequenceSettings::par` is the sequence's. Both go through `project::checked_par` (a zero term
+  or more than 8:1 either way = square). `render::motion_matrix` works in square display units,
+  so a 1440 x 1080 clip with 4:3 pixels fills a 1920 x 1080 square-pixel sequence at 100 %
+  (Scale to Frame Size, Set to Frame Size and Fit / Fill use `Project::conformed_source_size`);
+  graphics and adjustment layers are in sequence pixels. New Sequence From Clip copies the clip's
+  ratio, and the Source and Program monitors draw the picture at its display aspect. The
+  renderer does not read decoded frames' own `VideoFrame::par`.
+- **Offline media and proxies.** The pool caches each item's source per reference (path, offline
+  flag), so relinking and undo take effect at once. Media that can't be opened renders the offline
+  slate (`render::offline`) instead of failing. With proxies enabled, an item with a proxy reads
+  it through `ProxySource`, which reports the original's size. Export always uses
+  `MediaPool::full_res_provider`. See [project-files.md](project-files.md#media-offline-relinking-proxies-ingest).
+- **Seeking.** `codecs::Mp4Source` seeks to the preceding sync sample and decodes forward, caching
+  every frame of the GOP. Sequential playback reuses the decoder. Decoders implement
+  `codecs::VideoDecoder`. `register_video_decoder` puts a factory in front of the built-in ones, so a
+  hardware decoder can take precedence. The GOP cache never holds its lock while decoding.
+- **Hardware decoding.** The apps (desktop, CLI / headless MCP, bench) call
+  `cfa4_platform::register()` at startup, which asks the compute router (`cfa4-route`) for the
+  hardware decoder to put in front of ours: NVDEC on NVIDIA GPUs with the proprietary driver,
+  then VA-API (Intel, AMD), for `avcC` / `hvcC` streams; with neither it does nothing. The factory
+  declines (our decoder is used) when Settings ▸ Playback ▸ Hardware decoding is Off
+  (`codecs::hw::set_hardware_decoding`, applied by the engine whenever preferences change), for
+  formats it does not take, and when the driver cannot create a *hardware* session for the stream.
+  Its decoder is a `platform::HybridDecoder` around the VA-API or NVDEC decoder, which uses our own
+  parsers and DPBs to drive the stateless hardware; a reorder buffer of the stream's own depth
+  (`max_num_reorder_frames` / `sps_max_num_reorder_pics`, from `codecs::hw::NalStreamInfo`)
+  restores presentation order, and the decoded biplanar surface is copied into planar `Yuv8` /
+  `Yuv16`. Colour, pixel aspect, random-access and disposable answers come from the same helpers
+  as the software decoders (`video::vui_color`, `sar_par`, `h264_disposable`, `hevc_disposable`),
+  so the two are interchangeable. If the hardware fails mid-stream (decode error, session lost,
+  changed in-band parameter sets), the hybrid builds `codecs::software_video_decoder` (built-in
+  factories only), replays the samples since the last restart point and continues in software for
+  that instance; it is logged and counted. A source already open keeps its decoder when the
+  setting changes, until it is reopened. `perf.stats` `decode.hardware` reports hardware vs
+  software frames, sessions, declines and fallbacks, and the registered `backend`. Zero-copy (the
+  surface straight to wgpu) is not done yet (CFA4-GPU-INTEROP-001). Its first step is in place: the
+  off-screen compositor's shared device (`cfa4_gpu::ExportRenderer`, which also draws the Qt
+  monitors' Program frames) opens on the adapter an app-registered selector picks
+  (`cfa4_gpu::register_adapter_selector`); `cfa4-cli` registers `cfa4_platform::nvdec_gpu_adapter`,
+  the Vulkan adapter whose device UUID is CUDA device 0's (the GPU NVDEC decodes on), so on a
+  machine with two NVIDIA cards the compositor no longer depends on wgpu's default choice. A
+  selector that picks nothing, a software rasteriser or panics leaves the default adapter; the
+  device enables `VULKAN_EXTERNAL_MEMORY_FD` where the adapter has it. The frame side is in place
+  too: `PixelData::Gpu` (`cfa4_frame::gpu`) is a decoded picture that stays in GPU memory; the GPU
+  compositor unpacks a `cfa4_gpu::shared::SharedBiplanar` on its own device into the planar textures
+  a host upload would make (bit for bit), and every other consumer works on `VideoFrame::host()`,
+  the planar copy downloaded once through `cfa4_frame::biplanar` (the decoders' own conversion).
+  Decoders run slices on rayon, so an export worker waiting inside a decode can pick up another
+  frame of the same source. A request that finds the shared decoder busy decodes with a private
+  decoder.
+- **Hardware encoding.** On 64-bit Linux, `platform::nvenc::export::factory` is registered with
+  `cfa4_export::register_encoder` (`register()` does this once), in front of the software H.264
+  encoder. It takes an export only when Export ▸ Hardware encoding (`ExportSettings.hardwareEncoding`,
+  `HardwareEncoding::Auto`) is Auto, which is off by default: hardware streams differ from ours, and
+  exports are otherwise byte-identical from run to run. NVENC (`platform::nvenc`, the driver's
+  `libnvidia-encode.so.1` loaded at run time) then takes RGBA frames, converted to 4:2:0 by the software
+  encoder's own conversion, and produces the H.264 samples and `avcC` of an MP4 / MOV. It declines
+  (the software encoder runs, counted in `export.hardware.declined`) two-pass VBR, HDR, MXF,
+  interlaced output, sizes outside NVENC's limits, and systems without an NVIDIA GPU or driver.
+  A failure during an export ends it with an error: the software encoder cannot take over a hardware
+  stream. The same NVENC session also encodes H.265 (HEVC Main 8-bit 4:2:0 SDR, or Main 10 HDR: PQ / HLG,
+  BT.2020, limited range, from the float R'G'B' pictures through `rgbf_to_yuv420_10` into P010 input
+  buffers, with the HDR10 static metadata as SEI on every IDR for PQ; the `hvcC` is built from the SPS
+  the encoder wrote). An HDR sequence exports as HDR H.265 only where a registered probe says so
+  (`cfa4_export::register_hdr_probe`, `hdr_available`; NVENC with 10-bit support), otherwise it is
+  tone-mapped to SDR: `register()` hands `platform::nvenc::hevc_available` to
+  `cfa4_export::register_format_probe`, so the H.265 format exists where an HEVC encoder does,
+  and choosing it is the opt-in (the Hardware encoding toggle governs H.264 only). With no software
+  H.265 encoder, what NVENC declines is counted and ends the export with an error that says why.
+- **Compositor.** `render` is the reference for monitors, thumbnails and export. `render::plan`
+  turns a frame into GPU layers, each with its opacity and blend mode. All 27 blend modes run on the
+  GPU (`cfa4-gpu`): Normal and Dissolve with fixed-function "over" blending, the others by
+  copying the accumulator under the layer into a backdrop texture and compositing in the fragment
+  shader with the CPU reference's formulas. The common standard effects run on the GPU too
+  (`render::gpufx`, `gpu::fx`): Brightness & Contrast, ProcAmp, Tint, Black & White, Color
+  Balance, Leave Color, Change to Color, Color Pass, Color Replace, Channel Mix, ASC CDL, Gamma
+  Correction, Levels, Extract, Invert, Posterize, Alpha Adjust, Gaussian Blur and Directional Blur
+  (and their legacy aliases), Camera Blur, Sharpen, Unsharp Mask, Crop, Edge Feather, Transform,
+  Horizontal / Vertical Flip, Mirror, Offset, Vignette and Video Limiter. When every enabled effect of a media clip is in
+  that set (unmasked, with finite parameters, and no Transform shrinking the picture below half
+  size, which the CPU pre-filters), the plan hands the GPU the clip's source with
+  the effects' parameters evaluated at that time: the source is drawn into an `Rgba32Float`
+  working image at the size the CPU decodes it, each effect runs as compute passes with the CPU
+  reference's math (effects, then Motion, then Opacity / blend, as on the CPU), and the result is
+  placed like any layer. Other standard effects, effect and opacity masks, adjustment layers,
+  nested sequences (except a plain one, whose own layers go into the plan: same frame size and
+  colour settings as its parent, nothing on the clip that changes the picture, every layer inside
+  blended normally) and non-dissolve transitions are rendered on the CPU for that layer or frame
+  and handed to the GPU as an image (a layer image keeps its clip's blend mode), so both paths
+  give the same picture. Setting `CFA4_CPU_COMPOSITE=1`
+  forces the CPU path in the desktop app.
+- **CPU compositor shortcuts.** The CPU compositor, which is what export runs, works on
+  premultiplied linear `f32` images, 33 MB at 1080p, so what it does not allocate, convert or mix
+  is time saved. Three shortcuts, each of which gives the general path's bits (compared bit for
+  bit, with every blend mode, in `render/src/region_tests.rs`): the canvas stays unallocated
+  until a layer needs it, and an opaque bottom layer (an 8-bit or 16-bit Y'CbCr frame without an
+  alpha plane, opacity 100 %, Normal) simply becomes the canvas; a plain media frame with an alpha
+  plane (a ProRes 4444 banner) is converted and mixed only inside the rectangle where its alpha is
+  not zero (`VideoFrame::alpha_region`, `to_linear_f32_region`, `blend::composite_at`), the rest
+  being transparent anyway; and working images are recycled through `cfa4_frame::pool`
+  (`take_f32_overwritten` / `recycle_f32`: the buffer comes back with its old contents, so there is
+  no zero-fill) by the export pipeline once a frame is converted to 8 bits; a standalone export's
+  pipeline frees the idle float images (`pool::trim_f32`) when it goes away, so a finished export
+  leaves none behind (parts of a batch, such as render-preview segments, keep them for the next part). A clip
+  with effects, opacity masks, frame blending, colour management, or a picture that is not placed
+  one to one on the output takes the general path.
+- **Frame scheduling.** `crates/ui-egui/src/frames.rs` runs a small pool of worker threads with
+  prioritised jobs: the frame on screen first, then playback prefetch, then thumbnails. The UI never
+  decodes. It shows the exact frame when it is ready and holds the nearest cached frame meanwhile.
+  Play waits for the first frames (`PREROLL_FRAMES`, at most 0.5 s) before starting the clock.
+  Every refresh, `schedule_playback` asks for the next frames and drops (or cancels, through
+  `cfa4_media::cancel`) jobs for frames the playhead has passed; a new on-screen frame
+  replaces the one asked for before (scrubbing); Stop cancels the prefetch. When frames cost more
+  than the workers can render in real time (CPU effects), it starts only frames that can still be
+  on time and spaces them evenly (`playback_plan`). When decoding is what falls behind, each job
+  tells its sources which frames are already late (`cfa4_media::cancel::with_catch_up`: the
+  playhead's distance, two seconds for a scrubbed-to frame), and the GOP cache skips
+  non-reference pictures of late frames on the way (`VideoDecoder::is_disposable`, H.264
+  `nal_ref_idc` 0 and HEVC sub-layer non-reference pictures; the wanted frame decodes exactly as
+  before). With Settings ▸ Playback ▸ Draft decoding (off by default), frames played at 1/2
+  resolution or lower are requested as draft frames (`FrameKey::draft`,
+  `cfa4_media::cancel::with_draft`): the H.264 decoder skips deblocking of non-reference
+  pictures (`VideoDecoder::set_draft`), the GOP cache serves those draft frames to draft
+  requests only (a paused frame, render or export decodes them again exactly), and draft plans
+  hand the GPU box-decimated Y'CbCr planes at the drawn size. `perf.stats` reports the counters.
+  GPU plans carry their texels already converted for upload (`cfa4_gpu::prepare`), so the UI
+  thread only copies them.
+- **Audio clock.** The desktop app passes a cpal output (`apps/cfa4/src/audio.rs`) to the UI as
+  `AudioOut`. While playing, the samples played by the sound card drive the playhead and video follows.
+  Without an audio device, playback falls back to the wall clock. `PlaybackMeter` counts timeline
+  frames: shown when the exact picture was on screen while due, dropped otherwise (including frames
+  passed over without a refresh, not while the window is hidden). `cargo xtask bench-playback`
+  measures the whole path headlessly ([testing.md](testing.md) §5).
+  Sequence audio goes through the mixer graph (`render::mixer`, §5.1); clip audio effects run on
+  `audio-dsp` via `render::audio_fx`.
+
+### 5.1 Audio mixer
+
+```text
+clip: gain → clip effects → Volume / Channel Volume / Panner (clip keyframes, media time)
+      → audio transitions → summed per track                           render::audio::track_input
+track / submix strip:  input map, mono fold → pre-fader inserts → pre-fader sends → mute
+      → fader (volume) → meter → post-fader inserts → post-fader sends → pan / balance → output
+Mix:  bus sum → pre-fader inserts → fader → meter → post-fader inserts → out    render::mixer
+```
+
+- **Model** (`project::mixer`). Every audio track, submix and the Mix has a `MixerStrip`. Static
+  values stay in `Track::volume_db`, `pan`, `muted` and the send/effect parameters; automation is
+  keyframes in sequence ticks: lanes `volume`, `pan`, `mute` (hold), `send.<i>.level` in
+  `MixerStrip::lanes`, and insert parameters (`fx.<slot>.<param>`) in the effect's own keyframes.
+  Up to 5 inserts (`EffectInstance::post_fader` picks the side) and 5 sends per strip. Submixes feed
+  the Mix or a submix after them (no feedback). All fields have serde defaults, so older projects
+  load unchanged.
+- **Graph** (`render::mixer::mix_graph`). Lanes are evaluated per sample; effect parameters update
+  on an absolute 64-sample grid, so the output does not depend on how callers cut the timeline into
+  requests (export batches and device callbacks give identical samples). Inserts that report
+  latency delay their strip; each route into a bus gets a compensation delay and the graph is read
+  ahead by its total latency. Graph state (DSP, delay lines) is cached per structure and continued by
+  sequential readers; other requests start fresh with a pre-roll (effect tails, ≤ 3 s). Tracks run
+  in parallel (rayon), buses in order. Mono tracks pan with the −3 dB constant-power law; stereo
+  tracks and sends use balance. Solo keeps soloed and solo-safe strips plus everything feeding them
+  or fed by them. 24 tracks × (EQ + Dynamics + Studio Reverb) + a compressed submix renders at
+  ~6× realtime on one core (release).
+- **Automation modes** (Premiere semantics). Off ignores lanes; Read plays them; Latch records from
+  the first touch and holds the last value until playback stops; Touch records while held and ramps
+  back to the existing automation over the **automatch time** (Preferences ▸ Audio, 1 s); Write
+  records every control from playback start (then switches to Touch unless "Switch to Touch after
+  Write" is off).
+- **Recording** (`engine::mixer`). Playback start runs `mixer.recordStart`, stop runs
+  `mixer.recordStop`. Fader and knob drags send `mixer.touch` (value, playhead) while held and
+  `mixer.release` when let go. Held values go to `render::mixer::LiveMix`, which the playing mix
+  reads, so moves are heard at once. At stop each gesture stream is thinned (linear keyframe
+  thinning, optional minimum time interval) and written over its time range as one undo step,
+  with boundary keyframes that keep the automation outside the range unchanged.
+- **Live state.** `PreviewStore::live` (`LiveMix`) also carries per-strip meter peaks posted by the
+  mix (one per channel; Track Mixer and Audio Meters read them), the voice-over input level (Meter
+  Input(s) Only) and the newest project snapshot, which the audio callback uses, so edits made
+  during playback are heard.
+- **Audio Clip Mixer automation.** Each audio track has a Clip Mixer mode (`clipMixer.setMode`,
+  session state `EditorState::clip_mixer_modes`, Read by default). During a pass the Clip Mixer's
+  fader and pan knob are gestures on the track's `clip.volume` / `clip.pan` lanes
+  (`clipMixer.touch` / `clipMixer.release`): the clip under the playhead plays the held value at
+  once (`render::audio::track_input_live`), and Latch / Touch / Write follow the track rules. At
+  `mixer.recordStop` each stream is thinned and written as **clip keyframes** (Volume `level`,
+  Panner `balance`, in media time) into every clip it covers, with boundary keyframes that keep the
+  clip's values outside the range; one undo step for the whole pass.
+- **Track Mixer view.** The panel menu (`mixer.menu`) has Show/Hide Tracks (`UiState::mixer_hidden`)
+  and Meter Input(s) Only (`UiState::mixer_meter_input_only`: record-armed tracks meter the
+  voice-over input). The transport's record button runs `voiceover.recordToggle`.
+
+### 5.1.1 Multichannel and 5.1
+
+```text
+5.1 track (6 ch: L R C LFE Ls Rs) ─┐                         ┌─► 5.1 Mix ─► 6-ch export / 5.1 device
+stereo / mono track ──5.1 panner───┼─► 5.1 submix / 5.1 Mix ─┤
+5.1 strip ──BS.775 downmix─────────┴─► stereo bus            └─► stereo device: 5.1 Mixdown Type fold
+```
+
+- **Model.** `Track::channels` (Standard = Stereo, Mono, 5.1, Adaptive) and
+  `SequenceSettings::audio_master` (the Mix: Stereo, Mono, 5.1, Adaptive) existed already;
+  `file.newSequence {mix, trackType}` and `sequence.settings {mix}` set them, `mixer.setStrip
+  {channels}` / `mixer.addSubmix {channels}` per strip. The 5.1 panner is four lanes in
+  `MixerStrip::lanes` (`pan51.x`, `pan51.y` −100…100, `pan51.center` 0…100 %, `pan51.lfe` dB,
+  `pan51.height` 0…100 %): a
+  lane without keyframes stores the static value, so no new project fields were needed and the
+  puck is automatable like any lane.
+- **Maths** (`audio_dsp::channels`). 5.1 order is L, R, C, LFE, Ls, Rs everywhere inside CFA4.
+  Downmix is ITU-R BS.775 (`Lo = L + k·C + k·Ls`, `Ro = R + k·C + k·Rs`, mono
+  `M = k·L + k·R + C + ½·Ls + ½·Rs`, `k = 1/√2`, LFE omitted); upmix puts mono on C and stereo on
+  L/R. The panner splits a point source front/rear and left/right with the sine/cosine
+  constant-power law and gives the centre speaker `center·(1 − |x|)` of the front power (Σg² = 1).
+  Stereo sources sit at the puck ± 1 in x; 5.1 sources keep their layout moved by the puck's offset
+  from front-centre (the default puck is the identity). LFE gets the source LFE (5.1) or the mean of
+  the source channels (mono/stereo, default −∞) times the LFE level.
+- **Graph.** Buses are 2, 6, 8 or 10 channels wide (`render::mixer::width_of`); inserts are built for the
+  strip's width; routes convert between widths (5.1 panner into 5.1 buses, BS.775 into stereo
+  buses); meters have one value per channel. `mix_graph` returns the Mix's width;
+  `audio::mix_sequence` always returns stereo, `mix_sequence_layout` any layout and mixdown. Clips
+  on 5.1 tracks play the source's first six channels (or the six picked with Modify ▸ Audio
+  Channels), mono/stereo sources upmixed; clip effects run on all six channels.
+- **7.1 and 7.1.2** (#374). Tracks, submixes and the Mix can also be 7.1 (8 ch: L R C LFE Lss Rss
+  Lrs Rrs, the SMPTE / DCP order) or 7.1.2 (10 ch: … Lts Rts). The surround panner
+  (`channels::pan_matrix`) puts a point source on the front, side and rear rows of a 7.1 bus
+  (`point_gains_71`, Σg² = 1); a 5.1 source's surrounds sit between the side and the rear speakers
+  (each split −3 dB); a 7.1.2 strip's heights pass through unpanned. On a 7.1.2 bus the lane
+  `pan51.height` (0…100 %, #406) lifts each floor source to Lts / Rts with constant power
+  (floor × cos(h·π/2), top × sin(h·π/2), left / right as on the floor); it is ignored on other
+  buses and recorded by a Write pass. Up- and downmixes go through 5.1 (`channels::matrix`): a 7.1 side and rear pair folds
+  into the 5.1 surround at −3 dB each, a 7.1.2 height folds into its side at −3 dB, the 5.1
+  surround splits −3 dB to side and rear. A 7.1 source plays as 7.1 on a 7.1 / 7.1.2 track (its
+  WAV-order back pair moved behind the sides). Exports stay mono / stereo / 5.1 except the DCP IAB
+  bed, which takes a 7.1 Mix as a 7.1 DS bed and a 7.1.2 Mix as a 9.1OH bed (the 5.1 fallback in
+  the main sound is the 5.1 fold).
+- **Playback.** On a device with ≥ 6 output channels a 5.1 Mix plays as six channels (a 7.1 / 7.1.2
+  Mix as its own channels on a device with as many, else as 5.1); on a stereo
+  device it is folded with Preferences ▸ Audio ▸ 5.1 Mixdown Type (Front Only, Front + Rear
+  Surround = BS.775, Front + LFE, Front + Rear Surround + LFE; `PreviewStore::mix_layout`).
+- **Export.** Audio Channels Mono / Stereo / 5.1: WAV writes `WAVE_FORMAT_EXTENSIBLE` with channel
+  mask `0x3F`; QuickTime PCM (ProRes, DNxHR, MJPEG) adds a `chan` atom
+  (`kAudioChannelLayoutTag_MPEG_5_1_A`); AAC uses channel configuration 6 (our encoder already
+  supported 1–8 channels; the exporter reorders to AAC's C, L, R, Ls, Rs, LFE). A stereo export of a
+  5.1 Mix is the BS.775 downmix.
+
+### 5.1.2 Voice-over recording
+
+**Voice-over recording** (`engine::voiceover`, `audio.voiceover.*`). The record point R is the playhead, or the In point when In/Out are set (punch-in; punch-out at Out). Playback starts the pre-roll before it (C = max(0, R − pre-roll)) and the input is captured from C. When the UI's audio clock really starts, `audio.voiceover.sync` restarts the capture there. `audio.voiceover.stop` keeps the audio from R to min(stop, Out), writes a mono 32-bit float WAV `<Name> <n>.wav` (Scratch Disks ▸ Captured, else next to the project, else the data or temporary directory), imports it and overwrites it onto the record track at R as one undo step. The record track is the given one, else the record-armed one, else the first targeted one. Input goes through the `AudioInput` trait: cpal in the desktop app (`apps/cfa4/src/audio_in.rs`, on its own thread), and `SyntheticInput` headless, which produces exactly the samples the timeline asks for so recordings land sample-accurately. Voice-Over Record Settings (Source, Input channel, Name, Countdown Sound Cues, Pre-/Post-roll) are preferences (`voiceOver`). The track header's microphone records or stops, and a right-click opens the settings dialog. Countdown beeps (1 kHz, 100 ms, each whole second of pre-roll and at R) are mixed into playback, an overlay counts down, and playback stops at Out + post-roll. A take records anywhere, also on the empty timeline past the end of the sequence: starting it never returns the playhead to the beginning, and playback keeps going past the end until the take is stopped.
+
+### 5.1.2a Text to Speech (narrations)
+
+**Narrations** (`engine::narration`, `tts.*`; voices in `cfa4-tts`). The Text to Speech panel (Window ▸ Text to Speech) writes a script with pause markers (`[pause 1s]`), a voice, a vocal pitch and a pace; `tts.create` synthesizes it, writes `Narration <n>.wav` (mono 32-bit float, 24 kHz, where voice-over recordings go), imports it and places it at the playhead on the first free targeted audio track, else the first free audio track, else a new one, as one undo step. The settings are kept per generated item in `Project::narrations` (schema v14). Selecting a narration clip loads it into the panel; `tts.edit` writes a new file (beside the previous one) and swaps the clip to it, keeping the clip's start, duration and speed: longer speech is kept whole in the file but plays only to the clip's end; shorter speech is padded with silence to the clip's length. The old item and narration stay, so undo is exact. `tts.preview` synthesizes without changing the project and the UI plays `Session::tts_preview` on the audio output. Built-in voices are an original formant synthesizer (robotic, no download). The natural voices (feature `neural-voices` of the desktop app, off by default like `whisper`) are Kokoro-82M on candle (`cfa4-tts`) fed by `cfa4-tts-text` (normalizer, CMUdict + letter-to-sound); their 336 MB package is downloaded once after the user confirms (`tts.downloadVoices`, a job). The UI synthesizes with `tts.render` (a job filling `Session::tts_cache`) and then runs create / edit / preview, which use the cache.
+
+### 5.1.3 Remix
+
+```text
+clip media (source In … +duration) ─► audio_dsp::remix::analyze: spectral-flux onsets → tempo (autocorrelation, 50–200 BPM)
+  → DP beat tracker → per-beat chroma + mel cepstra → beat self-similarity
+  ─► plan(target, Segments, Variations): intro … joints at beat boundaries … outro, length within one beat
+  ─► hidden clip effect `remix` (target, sliders, original duration, plan in ticks) ─► render::remix::read (20 ms equal-power crossfades)
+```
+
+Clip ▸ Remix ▸ Enable Remix / Remix Properties… / Revert Remix (`clip.remix.*`; agents can use `clip.remix {duration|seconds…}`) and the Remix tool in the Rate Stretch group (drag a music clip's Out edge) retime a music clip to a target duration. The analysis finds the beat and compares every pair of beats by harmony (chroma) and timbre (cepstra). Each joint leaves the music at one beat boundary and continues at the beat boundary whose four beats on either side sound most alike. The intro and outro are kept, and the result lands within one beat of the target. Segments (0–100) sets the number of joints (1–3, more for long extensions). Variations (0–100) sets how far a joint may move from its evenly spaced position (±1–8 beats). The state is a hidden effect instance with no definition, so panels, the effect chain and Paste Attributes ignore it. The plan is stored in ticks, so playback and export read it without re-analysing. A remix never moves other clips: one that would overlap the next clip is refused, and Revert restores the original duration. Results are deterministic and the analysis is cached per media range.
+
+### 5.2 Essential Sound
+
+```text
+clip.essential (type + settings)  ──apply()──►  clip effects marked `essential`, clip gain, Volume, Panner
+essentialSound.autoMatch   BS.1770 integrated loudness of render::audio::clip_signal (mono clips as one channel) → match gain (clip gain)
+essentialSound.generateDucking   trigger clips' summed level (10 ms hops) → activity regions → Volume keyframes
+```
+
+- **Model** (`project::essential`). A clip's `essential: Option<EssentialSound>` holds its audio type
+  (Dialogue / Music / SFX / Ambience) and per-type sections: Loudness (match gain, measured and target
+  LUFS), Repair (Reduce Noise, Reduce Rumble, DeHum 50/60 Hz, DeEss, Reduce Reverb), Clarity
+  (Dynamics, EQ preset + amount, Enhance Speech), Creative (Reverb preset + amount, Stereo Width for
+  Ambience), Ducking (against types, sensitivity, reduce by, fades), Pan, Clip Volume and Mute.
+- **Effects under the hood.** `essential::apply(item, old, t)` turns the settings into ordinary clip
+  effects (Highpass, DeNoise, DeHummer, DeEsser, DeReverb, Dynamics Processing, Parametric Equalizer,
+  Enhance Speech, Stereo Width, Studio Reverb) flagged `EffectInstance::essential`, in that order, ahead
+  of the user's own effects. Only parameters whose derived value changed are written (at the playhead),
+  so keyframes added in Effect Controls survive. A section switch bypasses its effects, a slot switch
+  removes its effect, clearing the type removes them all. Auto-match gain, Clip Volume (an offset on
+  the Volume level or on all its keyframes) and Pan are applied as deltas, so clearing restores the
+  clip. Because these are normal effects, playback, the mixer and export need nothing special.
+- **Loudness.** The clip signal (clip gain + effects, before Volume) is measured with the BS.1770
+  meter; the gain is linear after the effects, so one measurement hits the target exactly. Targets are
+  preferences (`audio.dialogueTargetLufs` −23, `musicTargetLufs` −25, `sfxTargetLufs` −21,
+  `ambienceTargetLufs` −30).
+- **Ducking.** Sensitivity 0…10 maps to a threshold −20 − 4·s dBFS on the summed trigger signal (50 ms
+  window); regions shorter than 100 ms are dropped and pauses under 250 ms bridged; each region gets a
+  fade-down before it and a fade-up after it (`audio_dsp::ducking::duck_keyframes`), written as Volume
+  level keyframes that replace earlier ones.
+- **Presets** (our own names and values) per type; user presets are saved in preferences
+  (`essentialSound.userPresets`). Music remixing to a duration is Clip ▸ Remix (§5.1.3).
+- **Enhance Speech** is a DSP chain (high-pass, de-mud, presence and air EQ, expander, compressor), not a
+  model: no speech-enhancement model with an open licence that we could ship and verify is bundled.
+  DeepFilterNet (MIT/Apache-2.0, Rust inference via tract) is the candidate for a future optional
+  integration behind a trait.
+
+### 5.3 Masks
+
+Every video effect and the intrinsic Opacity carry `EffectInstance::masks` (`project::mask`).
+A mask is a closed cubic Bézier `MaskPath` in clip pixels (ellipse = four smooth vertices with
+circular tangents, 4-point polygon = corner vertices, the pen draws arbitrary vertices), stored as a
+`ParamValue::Path` so the ordinary keyframe engine animates it (vertex-wise interpolation; paths
+with different vertex counts hold). Feather, Opacity and Expansion are ordinary float parameters.
+
+- **Coverage** (`render::mask`): the path is flattened (≤ 0.05 working px chord error); the
+  signed distance to the polygon (nonzero winding) plus Expansion goes through a falloff of width
+  max(Feather, 1) centred on the edge (linear = exact box-filtered antialiasing at Feather 0,
+  blending into smoothstep as Feather grows). Masks combine top to bottom with Add / Subtract /
+  Intersect / Lighten / Darken / Difference; Inverted and Opacity apply per mask.
+- **Semantics.** A masked effect is `lerp(original, effected, coverage)` per premultiplied channel
+  (the effect only applies inside); Opacity masks scale the clip's layer before Motion, so they
+  follow the clip's transform. Adjustment-layer masks are in sequence pixels.
+- **GPU.** `cfa4-gpu::GpuMask` evaluates the same coverage and mix in WGSL (compute), tested
+  to agree with the CPU within 3·10⁻⁶. Layers with masks are CPU-rendered images in frame plans.
+- **Editing.** `masks.*` commands (add / remove / set / moveVertex / translate / addVertex /
+  removeVertex / toggleVertexSmooth / roundCorners / select / list; `masks.add` takes a
+  `cornerRadius` for a rounded rectangle); keyframe commands take `"mask": n`. The
+  Program monitor overlay drags vertices, Bézier handles, the whole mask and the feather /
+  expansion handles; a marquee from outside the shape or Shift-click selects several vertices,
+  which move together (`masks.moveVertex` `vertices`); drags merge into one undo step.
+- **Tracking** (`render::track`, `masks.track`): Shi–Tomasi features inside the mask, pyramidal
+  Lucas–Kanade (4 levels, 15×15 window) with a forward–backward check, then RANSAC + least squares
+  for Position / Position & Rotation / Position, Scale & Rotation (2D Procrustes). Each frame's
+  transform moves the path, written as Mask Path keyframes while the background job runs (one undo
+  step per run; `jobs.cancel` stops and keeps what was tracked). Frames are tracked at ≤ 960 px
+  wide. On synthetic footage with known similarity motion the path stays within 0.3 px over 20 frames.
+- **Correlation tracker** (`render::cftrack`, `masks.track` with `"tracker": "correlation"`, stored
+  per mask as `Mask::tracker`, the wrench menu's Correlation tracker): an optional CFA4 mode for
+  objects the point tracker loses (little interior detail, deforming). A kernelized correlation
+  filter (KCF, Gaussian kernel) on HOG-like features (4 px cells, 9 orientations + intensity), a
+  Hann window multiplied by a spatial-reliability map from the mask's shape (after CSRT), a
+  DSST-style 1-D scale filter (16 scales, 2 % apart) for Position, Scale & Rotation, and a
+  peak-to-sidelobe confidence: below 6 the object counts as lost (occluded / gone) and the job
+  stops with what it tracked, below 10 the model is not updated. Position and scale only, no
+  rotation; the mask should outline the whole object. Own implementation from the papers (no
+  OpenCV code). On the synthetic disc (moving, turning 1.5°/frame, growing 1 %/frame) the centre
+  stays within 1.6 px over 16 frames and the scale within 5 %.
+
+### 5.4 Colour management
+
+```text
+frame (Y'CbCr/RGB + metadata) ─► source colour space: Interpret Footage override, else VUI/colr/MKV Colour
+  ─► decode table (sRGB/BT.709, PQ, HLG scene light, camera log) ─► HLG OOTF ─► 3×3 to working gamut
+  ─► BT.2390 tone map (HDR/log into an SDR sequence, Auto Tone Map Media) ─► gamut compression
+  ─► effects + compositing in working linear (1.0 = reference white = SDR white = 203 cd/m²)
+  ─► monitors: working → SDR BT.709 (tone map from HDR, gamut map from BT.2020)
+  ─► HDR export: working → PQ/HLG BT.2020 R'G'B' → Y'CbCr (BT.2020 NCL) + VUI/colr/mdcv/clli/SEI
+```
+
+- **Model.** `SequenceSettings::color` (`ColorPipeline`: working space Rec. 709 / Rec. 2100 PQ /
+  Rec. 2100 HLG, wide gamut, auto tone map) and `Interpretation::color_space` (per media item;
+  `None` = from metadata). Commands: `sequence.colorSettings`, `clip.interpretFootage`,
+  `color.spaces`, `media.colorInfo`.
+- **Maths** in `cfa4-color` (`transform`, `log`, `spaces`; formulas and sources in
+  [crates/color/README.md](../crates/color/README.md)); the renderer side is `render::colorman`.
+- **Fast path.** A Rec. 709 sequence without wide gamut and media whose metadata says Rec. 709 /
+  sRGB decodes exactly as before, and its layers stay on the GPU. Log, HDR or wide-gamut media,
+  and every layer of an HDR/wide-gamut sequence, are converted on the CPU (the GPU path draws them
+  as pre-rendered images, like layers with effects).
+- **Outputs.** `RenderOptions::working_output` returns working-space pixels (HDR exports,
+  scopes); otherwise the top-level render is converted for an SDR monitor. The other colour
+  effects work on display-encoded values clamped to 0..1 (they clip HDR highlights above
+  reference white).
+- **HDR grading (Lumetri).** `FxCtx::working` carries the sequence's working space. In a PQ or HLG
+  sequence Lumetri grades the working space's own signal normalised to **HDR White** (cd/m²,
+  Basic Correction; the curves, wheels, looks and HSL Secondary use the Curves section's **HDR
+  Range**): `cfa4_color::GradeSpace` (PQ: `PQ⁻¹(nits/10000) / PQ⁻¹(white/10000)`; HLG: the
+  BT.2100 inverse OOTF of a display with that peak, then the OETF). So the sliders and curves span
+  0 … HDR White like black … white in SDR, exposure is stops of light, and highlights above HDR
+  White pass through (contrast leaves them alone; **HDR Specular** scales them). Rec. 709
+  sequences grade exactly as before. HSL Secondary ▸ Refine: **Denoise** (median of the key,
+  radius 1–3 px) and **Blur** (Gaussian of the key, σ ≤ 20 px), both scaled with the playback
+  resolution.
+- **HDR metadata.** `VideoStreamInfo::hdr` (`HdrMetadata`: ST 2086 mastering luminance, MaxCLL,
+  MaxFALL) is read from `mdcv` / `clli` (MP4 / MOV) and Matroska `MasteringMetadata` / `MaxCLL` /
+  `MaxFALL`. PQ media tone mapped into an SDR working space uses it as the BT.2390 source peak
+  (MaxCLL, else the mastering peak; 1000 cd/m² without metadata), so a 4000-nit master keeps its
+  highlight detail instead of clipping at 1000. `media.colorInfo` reports it (`hdrMetadata`,
+  `toneMapPeakNits`). The field is optional and serde-defaulted (no schema change).
+- **HDR export.** H.264 and ProRes exports of a PQ/HLG sequence encode BT.2020 PQ/HLG (ProRes
+  10-bit; our H.264 encoder is 8-bit, so H.264 HDR is 8-bit) and signal it in the VUI / ProRes
+  frame header, `colr`, and for PQ `mdcv` (BT.2020 / D65, 1000 / 0.0001 cd/m²) and `clli`
+  (MaxCLL/MaxFALL 0 = unknown, they are not measured) plus the matching H.264 SEI. `sdr: true`
+  exports the tone-mapped SDR picture instead; render previews always do.
+- **Monitors / display colour management.** The monitors are SDR (sRGB-encoded RGBA8 textures):
+  HDR sequences are shown tone mapped. HDR display output is not wired up: eframe/wgpu do not
+  expose an HDR surface, so HDR values above SDR white are never sent to the display. The scopes of an HDR sequence show the
+  working-space values (waveform in cd/m² on a PQ scale, BT.2020 vectorscope).
+- **LUTs.** Lumetri Input LUT and Creative Look reference `lib:<id>` (the project's LUT library,
+  `Project::luts`, embedded `.cube`/`.3dl` text) or `builtin:<id>` (code-generated camera
+  conversions and looks). `cfa4-gpu::GpuLut` is the WGSL tetrahedral counterpart, tested for
+  parity.
+
+### 5.4 Multi-camera and synchronisation
+
+```text
+clips ──sync (in | out | timecode[±hours] | marker | audio)──► anchors (media time ↔ common instant)
+  ├─ clip.synchronize        moves selected timeline clips (link groups together) onto the reference
+  ├─ clip.mergeClips         video + ≤16 audio clips → a merged-clip sequence
+  └─ clip.createMulticam     cameras → a multi-camera source sequence (one video track per angle)
+multi-camera clip = nested source + TrackItem::multicam {enabled, angle}
+  render: only the angle's video track · audio: camera 1 | all | the angle (Switch Audio)
+```
+
+- **Model** (`project::multicam`). `Sequence::multicam` (`MulticamSource`: cameras with their video
+  track, audio tracks, name, shown flag and source item; audio mode) marks a multi-camera source;
+  `Sequence::merged` a merged clip. `TrackItem::multicam` (`MulticamSel`) makes a nested clip a
+  multi-camera clip; any nest can be one (its video tracks are then the angles,
+  `Sequence::cameras()`). Editing a multi-camera source into a sequence gives an enabled clip on the
+  first angle (`Project::make_track_item`). Project schema v7.
+- **Sync** (`engine::sync`). Each method reduces a clip to an *anchor* (the media time that lines up
+  with the common instant). Audio uses `audio_dsp::sync::find_offset`: DC removal, windowed-sinc
+  decimation to ≤ 8 kHz, GCC-PHAT-β (β = 0.75) via one packed complex FFT for the coarse lag, then
+  the same at the full rate on the loudest common window (≤ 2.7 s) and parabolic interpolation.
+  Recordings with different gains, microphones (filtered), 0 dB SNR noise or a strong echo are
+  aligned to the sample; two 10-minute recordings take ~2.4 s (release). Clips are placed on frame
+  boundaries with the sub-frame remainder taken from their source In, so video stays on frames
+  while audio keeps sample accuracy.
+- **Render.** `render::item_layer` renders a multi-camera clip's angle track only
+  (`render_seq_tracks`); `render::audio` mixes the nested source with only the audible tracks
+  (`Sequence::with_angle_audio`). Nested audio now plays at all (it was skipped when the nest had
+  no media source) and is limited to the clip's range. `render::multicam::render_grid_page` renders
+  one page of the shown angles at the cell scale in parallel (rayon) and tiles them: the
+  Multi-Camera view is one frame job (`frames::Target::MulticamGrid(source, layout, page)`),
+  prefetched while playing like the program. Only the page's angles are decoded.
+- **Multi-Camera view settings** (`EditorState::multicam_view`, Program ▸ wrench menu): grid
+  layout (automatic = smallest square up to 4×4, or fixed 2×2 / 3×3 / 4×4) with pages when the
+  angles don't fit (`render::multicam::page_layout`; `multicam.gridLayout`, `multicam.page`,
+  page arrows; keys 1–9 pick cameras on the shown page, `multicam.cut {camera}` stays absolute);
+  Multi-Camera Selection Top Down (stacked multi-camera clips: topmost instead of lowest);
+  Show Multi-Camera Preview Monitor (off: the grid fills the monitor); Auto-Adjust Multi-Camera
+  Playback Quality (`grid_cell_scale`: ½ / ¼ of the cell scale while playing); Transmit
+  Multi-Camera View (stored; there is no transmit device yet). `multicam.grid` returns the page.
+  Edit Cameras… shows a thumbnail per angle (`frames::Target::MulticamAngle`).
+- **Editing** (`edit::multicam`, `engine::multicam`). `multicam.switchAngle` (click an angle,
+  Ctrl/⌘-click for video only), `multicam.selectCamera1…9` (keys 1–9) and `cutToCamera1…9`
+  (Ctrl+1–9), Enable/Flatten, Edit Cameras, Audio Follows Video (`EditorState`). Live switching:
+  playback in the Multi-Camera view runs `multicam.recordStart`; each key/click is a
+  `multicam.cut` that is applied at once (the program shows it) by re-applying the whole pass to
+  the project from before the pass (`edit_merged`), so a pass is one undo step; Stop runs
+  `multicam.recordStop`, which ends the last angle at the stop point. Through edits inside the
+  recorded range are healed, so pressing the angle already showing adds no edit. Flatten replaces
+  a clip by the clip(s) its angle shows (outer effects carried over; linked pairs stay linked).
+
+## 6. Export jobs (`cfa4-export`)
+
+```text
+file.exportMedia {path, preset?, settings?, format?, range?, …}     export.quick {preset?, path?}
+  → engine::export_tools: preset ⊕ settings JSON ⊕ flat overrides → ExportSettings; range resolved
+  → a Job {id, label, progress, result} on a background thread (export.queue.* runs them in order)
+  → export: per output frame render (output rate) → fit into the output frame → overlays → limiter
+            → encode in order → mux; audio mixed at the output rate, folded to mono/stereo,
+            loudness-normalized (measuring pass + gain + true-peak limiter) per batch
+  → jobs.list shows progress; jobs.cancel sets the shared cancel flag
+```
+
+| Format | Encoder | Container |
+|---|---|---|
+| `h264` | `cfa4-h264enc` (profile, level, CBR / VBR 1-pass / VBR 2-pass, keyframe distance) + `cfa4-aac` | MP4 or QuickTime (`isobmff`, the Multiplexer setting) |
+| `prores` | `cfa4-prores` (Proxy / LT / 422 / HQ) | MOV |
+| `dnxhr` | `cfa4-dnx` (LB / SQ / HQ / HQX) | MOV (`AVdh`) |
+| `mjpeg` | built in | MOV |
+| `aac` | `cfa4-aac` (AAC-LC, the audio settings' bitrate) | audio only: MPEG-4 audio `.m4a` (`isobmff`, priming in an edit list), or raw ADTS when the path ends in `.aac` |
+| `mxf-op1a` | DNxHR (default), ProRes, H.264 (Annex B, long GOP) or MPEG-2 (`cfa4-mpeg2v` long GOP, HD only: MP@HL / MP@H-14 / 422P@HL; the `mpeg2Chroma`, `mpeg2BFrames`, `mpeg2Quantizer` and keyframe distance settings apply)) or D-10 / IMX (`d10`: intra-only 4:2:2P@ML at 30 / 40 / 50 Mbit/s, 720x576 at 25 fps or 720x486 / 480 at 29.97, SDTI-CP content packages with one 8-channel AES3 element; OP1a only) or XDCAM HD422 (`xdcamHd422`: MPEG-2 4:2:2P@HL long GOP at 1920x1080 / 1280x720 in the SMPTE RDD 9 layout: system items, one AES3 element per channel, body partitions every 5 s; up to 8 channels of 16 / 24-bit 48 kHz; OP1a only) or uncompressed Y'CbCr 4:2:2 (`v210`: 10-bit, `uyvy`: 8-bit; SMPTE ST 384, Rec. 709 narrow range, OP1a and OP-Atom), `mxfVideoCodec`; PCM 16/24/32-bit integer | MXF OP1a (`cfa4-mxf` writer: frame-wrapped, index with temporal offsets, start timecode) |
+| `mxf-opatom` | as `mxf-op1a` | Avid-style MXF OP-Atom: clip-wrapped picture at `path`, one mono PCM file per channel (`<stem>_A1.mxf` …, `Report::extra_files`) |
+| `imf` | `cfa4-j2k` (the 2K / 4K / 8K IMF profile of the frame size, lossy or `imfLossless` reversible, 10-bit full-range R'G'B' 4:4:4) + 24-bit 48 kHz PCM | an IMF App 2E package folder at `path` (`imf_out.rs`, SMPTE ST 2067-21): image and audio track files (`cfa4-mxf` `Pattern::Imf`), CPL with RegXML essence descriptors, PKL, ASSETMAP, VOLINDEX; App 2E rates only (the nearest is chosen), at 29.97 / 59.94 the composition plays a multiple of 5 frames |
+| `mpeg2` | `cfa4-mpeg2v` (Main Profile 4:2:0, I/P pictures, average bitrate, keyframe distance = GOP) + 16- or 24-bit DVD LPCM or `cfa4-aac`, or AC-3 (`audioCodec: "ac3"`, `cfa4-ac3`), or MP2 (`audioCodec: "mp2"`, `cfa4-mpa` Layer II encoder, mono / stereo at 32 / 44.1 / 48 kHz and the MPEG-2 lower rates) | `cfa4-mpegts` muxer (transport streams respect the T-STD buffers of the encoder's profile / level and VBV), `mpeg2Container` or the path's extension: program stream `.mpg` (LPCM, AC-3 or MP2), transport stream `.ts` / BDAV `.m2ts` (AAC in ADTS, AC-3 or MP2), elementary stream `.m2v` (no audio), or `mpeg2Container: "dvd"`: a DVD-Video folder (the output path is a directory; VOB written with `Muxer::new_dvd`, then NAV packs and `VIDEO_TS.IFO/.BUP`, `VTS_01_0.IFO/.BUP`, `VTS_01_n.VOB` by `cfa4-dvd`; 25 / 29.97 fps, 720/704/352 wide, video at most 9000 kbps, GOP at most 15 / 18, AC-3 by default; Chapter markers become chapters; `dvdMenu` adds a title menu and, for several chapters, a chapter menu: `cfa4-export` `dvd_menu` codes a flat background as an I picture and renders the labels with `cfa4-text` into the sub-picture, `cfa4-dvd` writes `VIDEO_TS.VOB` / `VTS_01_0.VOB`; `dvdPulldown: "soft"` codes 23.976 fps film with 3:2 repeat-field flags (`cfa4-mpeg2v` `Config::pulldown`), picture times follow the fields, and `cfa4-dvd` counts the displayed fields in VOBU, cell and title times), or `mpeg2Container: "bdmv"`: a Blu-ray Disc folder, one title without menu (`Muxer::new_bd` writes the BDAV clip with the BD-ROM PIDs 0x0100 / 0x1011 / 0x1100 and a length of whole 6144-byte aligned units; `cfa4-bluray` scans it and writes `BDMV/index.bdmv`, `MovieObject.bdmv`, `PLAYLIST/00000.mpls` with the chapter marks, `CLIPINF/00000.clpi` with the entry point map, `STREAM/00000.m2ts` and the `BACKUP` copies; MPEG-2 video at 1920×1080 23.976 / 24p or 25 / 29.97 interlaced, 1280×720 23.976 / 24 / 50 / 59.94p, 720×480 / 720×576 interlaced, at most 40000 kbps, AC-3 mono / stereo / 5.1 at 48 kHz; `cfa4_bluray::profile::validate` rejects a combination outside the BD-ROM profile (no 1080p25, no progressive SD, HD only 16:9, AC-3 48 kHz, at most 32 audio streams) before any file is written; the preset "Blu-ray 1080p24" is the 1920×1080 24p MPEG-2 folder; H.264 video and LPCM audio are not exported yet; not AACS-encrypted, not tried on a player) |
+| `png`, `tiff`, `bmp`, `jpg` | `image` | numbered stills `<name>000.<ext>`, `<name>001.<ext>` … |
+| `tga`, `dpx`, `exr` | built in (`raster.rs`: uncompressed Targa 24/32-bit; DPX 10-bit RGB, SMPTE ST 268; OpenEXR half-float linear RGB(A), uncompressed scan lines) | numbered stills, as above |
+| `gif`, `wav`, `aiff` | built in / `image` | GIF / RIFF WAVE (`WAVE_FORMAT_EXTENSIBLE` for 5.1; `WAVE_FORMAT_IEEE_FLOAT` + `fact` for float) / AIFF (16-, 24- or 32-bit PCM; 32-bit float as AIFF-C `fl32`) |
+
+- **Reproducible.** The same project and settings give the same file on every machine. Frames render
+  in batches of one per core, but the muxer gets them in fixed groups of 16 output frames
+  (`INTERLEAVE` in `crates/export/src/job.rs`), each followed by its audio, and H.264 uses one slice
+  per four macroblock rows instead of one per core. MXF files are the exception: their UMIDs and
+  modification date come from the clock, as SMPTE ST 330 / ST 377 expect.
+- **Settings.** `ExportSettings` (serde, camelCase, every field optional) holds Video (frame size or
+  Match Source, frame rate, Scale to Fit / Fill / Stretch, pixel aspect, field order — progressive
+  only, profile / level, bitrate encoding, target / maximum / adaptive bitrate, keyframe distance,
+  maximum render quality), Audio (codec, sample rate, channels, AAC bitrate, PCM / FLAC sample size: `bits` 16, 24 or 32
+  and `float` for 32-bit float PCM in WAV, AIFF and QuickTime — `supports_sample_format` says
+  which a codec and container store, and Export mode greys out the rest),
+  Multiplexer (audio channels: mono, stereo or 5.1, §5.1.1), Captions (burn-in or SRT / WebVTT sidecar), Effects (image / name / timecode
+  overlays, video limiter, loudness normalization), Metadata (`udta` `©nam`, `©ART`, `©cpy`, `©des`,
+  `©cmt`). `settings.summary()` / `estimate_bytes()` feed Export mode's Summary.
+- **Presets.** `export::presets::builtin_presets()` are our own definitions (Match Source adaptive
+  H.264 at 0.2 / 0.1 / 0.05 bits per pixel, 1080p / 2160p delivery, vertical 1080×1920, ProRes,
+  DNxHR, MXF OP1a (DNxHR HQ / ProRes 422 HQ / H.264) and OP-Atom (DNxHR, Avid), image sequences, GIF, WAV / AIFF). User presets and favourites persist in
+  `<data dir>/export-presets.json` (`export.presets.*`).
+- **Queue.** `export.queue.add` snapshots the project and the resolved settings (several sequences
+  or ranges add several items); `export.queue.start` encodes ready items one after another as
+  ordinary jobs, advanced by `Session::poll_persistence` / `pump_jobs` (or synchronously with
+  `wait`). Cancel, retry, reorder, remove and clear work per item. The queue is session state, not
+  part of the project file.
+
+Video encoders implement `export::VideoEncoder`. Codec crates plug in with `register_encoder` and
+`register_audio_encoder`.
+
+Timelines can be exchanged as EDL, FCP7 XML, FCPXML, OTIO, AAF or OMF. `file.import` detects these
+formats and merges the result into the project as one undoable step (AAF / OMF embedded audio is
+written next to the document first). `file.import {replace: true}` starts from an empty project
+with the same name (`file.newProject`) so a headless import→export round-trip contains only the
+imported timeline. `file.exportInterchange`, `file.exportEdl`,
+`file.exportFcpxml`, `file.exportOtio`, `file.exportAaf` and `file.exportOmf` write them.
+`file.exportInterchange {format}` takes `edl`, `xml` (the default), `fcpxml`, `otio`, `aaf` or `omf`;
+any other value is a parameter error and nothing is written. For AAF and
+OMF the engine (`engine::aaf_omf`) first prepares the audio the document references: it lists the
+used ranges (`interchange::essence::audio_needs`), decodes or renders them (clip effects through the
+export audio pipeline), embeds them or writes WAV / AIFF files, and optionally renders a video
+mixdown. A nested sequence is exported the way Premiere Pro does it: a composition of its own in
+AAF (the media of the clips inside it is prepared with the rest), its sound mixed into the document
+in OMF, a nested sequence in FCP7 XML, FCPXML and OTIO, and one `AX` event in an EDL (table in the
+[interchange README](../crates/interchange/README.md)).
+
+## 7. Automation surfaces
+
+All of these dispatch the same command ids.
+
+| Surface | Where | Scope |
+|---|---|---|
+| UI | `ui-egui` menus, shortcuts, panels | `menus::invoke` → engine or UI command |
+| CLI | `cfa4-cli` | `exec <id> key=value…`, `run script.jsonl` (one `{"id","params"}` per line), `inspect`, `import`, `export`, `render`, `probe`; `--save`, `--bridge` |
+| Control channel | `cfa4 --control <port>` | JSON lines on loopback TCP: engine commands plus synthetic input, inspection and screenshots of the live UI |
+| MCP | `cfa4-cli mcp` | stdio MCP server: headless in-process session, or `--bridge` to the control channel |
+
+- **Automation ids.** Every interactive widget calls `app.auto.add(id, rect, label)` each frame
+  (`crates/ui-egui/src/automation.rs`). Agents click by id, e.g. `tools.Razor`,
+  `timeline.clip.<id>`, `effects.item.gaussian_blur`, `panel.Timeline`.
+- **UI state** that is not project data (tool, workspace, dock layout, zoom, scroll, monitor
+  settings) is in `crates/ui-egui/src/state.rs` as serde structs, so `ui.inspect` and `ui.set` can
+  read and write it.
+
+- **Panels with engine data** (M8.9 / M12.6): Lumetri Scopes (`scopes.read` returns the same
+  scopes as numbers), Metadata (`metadata.get` / `metadata.set`, one undo step per edit, stored in
+  `ProjectItem::metadata`), Events (`events.list` / `events.clear`), Progress (`jobs.list` /
+  `jobs.cancel`), Project Notes (`project.notes` / `project.setNotes`, plain text in
+  `Project::notes`, schema v15; one typing session is one undo step). Timecode and Reference Monitor are frontend-only views. Their settings are
+  `UiState::panels` (`ui.set {"panels": {...}}`).
+- **Project panel and Media Browser** (M12.7). View settings (List / Icon / Freeform, thumbnail
+  and font size, Preview Area, Hover Scrub), the List view's columns, widths and sort, and ten view
+  presets are preferences (`Preferences::project_panel`; `project.view.*`, `project.columns.*`,
+  `project.sort`, `project.viewPreset.*`). Freeform positions, Clip Size, stacks and saved
+  arrangements are item metadata (`Freeform Position`, `Freeform Stack`,
+  `Freeform Arrangement: <name>`; `project.freeform.*`), so they are undoable and saved with the
+  project without a schema change. The Media Browser lists directories through
+  `Services::list_entries` / `volumes` / `home_dir` (native: `std::fs`; web: the virtual file
+  table; tests: a fake filesystem): `engine::media_browser` keeps navigation history and the
+  selection in `Session::browser`, Favorites / recent directories / file types / columns in
+  `Preferences::media_browser` (`mediaBrowser.*`). Bins opened in a tab or a window, the inline
+  rename, dialogs and the hover-scrubbed card are `UiState::project_panel`; the browser's tree
+  state is `UiState::media_browser` (`ui.set {"projectPanel": …, "mediaBrowser": …}`).
+
+Protocol reference: [control-protocol.md](control-protocol.md). Agent guide: [agents.md](agents.md).
+
+## 8. Not built yet
+
+The layer table reserves names for crates that don't exist yet: `riff`, `mjpeg`,
+`keyframe`, `effects`, `audio` and `playback`. (`platform` exists but holds only OS media FFI;
+other OS integration stays in `apps/cfa4`.)
+Until they exist, that work lives elsewhere: keyframes and effect definitions in `project`, effects
+and the audio mix in `render`, playback in `ui-egui`, and OS integration (cpal, rfd,
+native menus) in `apps/cfa4`. [roadmap.md](roadmap.md) has the milestone status and [gaps.md](gaps.md) what is missing.
+
+## Revision history
+
+| Date | Change | Summary |
+|---|---|---|
+| 2026-10-27 | minor | CFA4 targets Ubuntu 26.04 only: platform row, hardware decoding / encoding and monitor sections describe NVDEC, VA-API and NVENC; macOS / Windows backends removed |
+| 2026-10-10 | trivial | Status line and revision history added; milestone link points at docs/roadmap.md |

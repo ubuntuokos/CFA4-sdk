@@ -8,3 +8,7 @@ az editor szabálymagja (tájékoztató, az SDK-ra az SDK `AGENTS.md` 8–11. po
 
 Pótlási sorrend (`sdk-hianylista-2026-12-12.md`): A szabálymag (ez a mappa) · B működési
 szabályok · C tervek · D ADR-ek és referencia.
+
+Kihagyva (nem dokumentum, SPDX-fejlécük nincs, és az SDK `check-licence.sh` a `*.sh` fájlokra
+MIT/Apache-fejlécet vár): `audit/DCPOM-01-build.sh`, `development/spec-kit/cfa4-policy/check-cfa4-policy.sh`.
+Ezek az editor tárolójában találhatók.

@@ -11,7 +11,7 @@ from importlib import resources
 
 from ._schema import Validator
 
-PROTOCOL_VERSION = 4
+PROTOCOL_VERSION = 5
 MIN_PROTOCOL_VERSION = 1
 SOCKET_ENV = "CFA4_AI_SOCKET"
 SHM_PREFIX = "/cfa4-ai-"

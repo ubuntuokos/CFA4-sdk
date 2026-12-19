@@ -34,15 +34,17 @@ _RETRYABLE = {"oom", "model_error", "crash"}
 class WorkerError(Exception):
     """Raise from ``load`` or ``run`` to send an ``error`` with this code."""
 
-    def __init__(self, code, message):
+    def __init__(self, code, message, subcode=None):
         super().__init__(message)
         self.code = code
+        self.subcode = subcode
+        """Protocol 5: a finer reason under ``code``, e.g. ``"reasoning_exhausted"``."""
 
 
 class Job:
     """One ``run`` request, as handed to ``Worker.run``."""
 
-    def __init__(self, message, send_progress):
+    def __init__(self, message, send_progress, send_partial=None):
         self.message = message
         self.id = message["job"]
         self.impl = message["impl"]
@@ -53,6 +55,8 @@ class Job:
         self.outputs = {}
         self._cancelled = threading.Event()
         self._send_progress = send_progress
+        self._send_partial = send_partial
+        self._partial_seq = 0
 
     @property
     def cancelled(self):
@@ -61,6 +65,17 @@ class Job:
 
     def progress(self, done, total, stage=None):
         self._send_progress(self, done, total, stage)
+
+    def partial(self, text, channel=None):
+        """Protocol 5, workers with the ``"stream"`` feature: sends the next piece of
+        the text output (``channel`` is ``"answer"`` or ``"reasoning"``). Longer
+        text is split; the result still carries the whole output."""
+        if self._send_partial is None:
+            return
+        text = str(text).encode("utf-8", "replace").decode("utf-8")
+        for start in range(0, len(text), 65536):
+            self._send_partial(self, self._partial_seq, text[start : start + 65536], channel)
+            self._partial_seq += 1
 
 
 def _error_code(exc, during_load):
@@ -83,7 +98,8 @@ class Worker:
     devices = None
     limits: ClassVar[dict[str, int]] = {"max_jobs": 1}
     features = ()
-    """Protocol 2: any of ``"cancel"``, ``"progress"``, ``"preview"``, ``"resume"``."""
+    """Protocol 2: any of ``"cancel"``, ``"progress"``, ``"preview"``, ``"resume"``;
+    protocol 5 adds ``"stream"`` (``job.partial()``)."""
 
     def load(self, impl, device, precision, weights_dir):
         """Loads a model; returns the VRAM it uses in MiB."""
@@ -108,6 +124,7 @@ class _Loop:
         self.jobs = {}
         self.jobs_lock = threading.Lock()
         self.loaded = {}
+        self.version = 1
 
     def send(self, message):
         with self.send_lock:
@@ -127,7 +144,7 @@ class _Loop:
                 )
             self.sock.sendall(data)
 
-    def error(self, code, text, reply_to=None, job=None):
+    def error(self, code, text, reply_to=None, job=None, subcode=None):
         text = str(text).encode("utf-8", "replace").decode("utf-8")[:2000]
         message = {
             "type": "error",
@@ -140,6 +157,8 @@ class _Loop:
             message["reply_to"] = reply_to
         if job is not None:
             message["job"] = job
+        if subcode is not None:
+            message["subcode"] = subcode
         self.send(message)
 
     def serve(self):
@@ -170,8 +189,10 @@ class _Loop:
             caps["worker"]["license"] = self.worker.license
         if self.worker.devices is not None:
             caps["devices"] = list(self.worker.devices)
-        if version >= 2 and self.worker.features:
-            caps["features"] = list(self.worker.features)
+        self.version = version
+        features = [f for f in self.worker.features if f != "stream" or version >= 5]
+        if version >= 2 and features:
+            caps["features"] = features
         self.send(caps)
         for message in self.reader:
             kind = message["type"]
@@ -252,7 +273,7 @@ class _Loop:
             if len(self.jobs) >= self.worker.limits.get("max_jobs", 1):
                 self.error("unsupported", "too many jobs at once", m["id"], m["job"])
                 return
-            job = Job(m, self.send_progress)
+            job = Job(m, self.send_progress, self.send_partial)
             self.jobs[job.id] = job
         threading.Thread(target=self.run_job, args=(job,), daemon=True).start()
 
@@ -275,6 +296,21 @@ class _Loop:
             message["stage"] = str(stage)[:64]
         self.send(message)
 
+    def send_partial(self, job, seq, text, channel):
+        if self.version < 5 or "stream" not in self.worker.features:
+            return
+        message = {
+            "type": "partial",
+            "id": 0,
+            "reply_to": job.message["id"],
+            "job": job.id,
+            "seq": seq,
+            "text": text,
+        }
+        if channel is not None:
+            message["channel"] = channel
+        self.send(message)
+
     def run_job(self, job):
         m = job.message
         try:
@@ -294,7 +330,9 @@ class _Loop:
             if reply[0] == "result":
                 self.send(reply[1])
             else:
-                self.error(reply[1], reply[2], m["id"], job.id)
+                self.error(
+                    reply[1], reply[2], m["id"], job.id, getattr(reply[2], "subcode", None)
+                )
         except OSError:
             pass
 

@@ -24,6 +24,7 @@ pub enum Message {
     Loaded(Loaded),
     Run(Run),
     Progress(Progress),
+    Partial(Partial),
     Result(RunResult),
     Cancel(Cancel),
     Unload(Unload),
@@ -42,6 +43,7 @@ impl Message {
             Self::Loaded(m) => m.id,
             Self::Run(m) => m.id,
             Self::Progress(m) => m.id,
+            Self::Partial(m) => m.id,
             Self::Result(m) => m.id,
             Self::Cancel(m) => m.id,
             Self::Unload(m) => m.id,
@@ -60,6 +62,7 @@ impl Message {
             Self::Loaded(_) => "loaded",
             Self::Run(_) => "run",
             Self::Progress(_) => "progress",
+            Self::Partial(_) => "partial",
             Self::Result(_) => "result",
             Self::Cancel(_) => "cancel",
             Self::Unload(_) => "unload",
@@ -276,6 +279,8 @@ pub enum Feature {
     Recurrent,
     /// Version 4: can restart from `reset` or `recover` at any frame.
     Seek,
+    /// Version 5: sends [`Partial`] messages (a token stream) during a run.
+    Stream,
 }
 
 /// Version 4: which kind of run owns a recurrent state.
@@ -408,6 +413,31 @@ pub struct Metrics {
     pub peak_vram_mb: Option<u64>,
 }
 
+/// Version 5: which text a [`Partial`] belongs to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PartialChannel {
+    /// The answer text (the default).
+    Answer,
+    /// The model's thinking text, shown apart from the answer.
+    Reasoning,
+}
+
+/// Version 5, worker -> host, optional, any number per run: the next piece of
+/// the run's text output. Only from a worker that lists [`Feature::Stream`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Partial {
+    pub id: u64,
+    pub reply_to: u64,
+    pub job: String,
+    /// Counts from 0 without gaps per run.
+    pub seq: u64,
+    pub text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub channel: Option<PartialChannel>,
+}
+
 /// Worker -> host: the run finished and the output buffers are written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -495,6 +525,9 @@ pub struct ErrorMessage {
     pub message: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retryable: Option<bool>,
+    /// Version 5: a finer reason under `code` (`^[a-z][a-z0-9_]{0,31}$`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subcode: Option<String>,
 }
 
 /// Host -> worker: finish or cancel jobs, unload and exit 0.

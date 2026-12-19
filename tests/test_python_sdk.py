@@ -201,11 +201,11 @@ class Codec(unittest.TestCase):
         self.assertEqual(e.exception.code, "line_too_long")
 
     def test_negotiation(self):
-        self.assertEqual(cfa4_ai.negotiate(1, 4), 4)
+        self.assertEqual(cfa4_ai.negotiate(1, 5), 5)
         self.assertEqual(cfa4_ai.negotiate(1, 2), 2)
         self.assertEqual(cfa4_ai.negotiate(1, 1), 1)
         self.assertEqual(cfa4_ai.negotiate(3, 4), 4)
-        self.assertIsNone(cfa4_ai.negotiate(5, 6))
+        self.assertIsNone(cfa4_ai.negotiate(6, 7))
         self.assertIsNone(cfa4_ai.negotiate(0, 0, 0, 1))
         self.assertTrue(cfa4_ai.accepts(1, 3, 1))
         self.assertFalse(cfa4_ai.accepts(0, 1, 0))
@@ -488,6 +488,82 @@ class CapsVersions(unittest.TestCase):
                     }
                 )
             )
+
+
+class TokenStream(unittest.TestCase):
+    """Protocol 5: a worker with the stream feature sends partial messages and an error subcode."""
+
+    class Talker(cfa4_ai.Worker):
+        impls = ("llm-llamacpp",)
+        features = ("cancel", "progress", "stream")
+
+        def load(self, impl, device, precision, weights_dir):
+            return 0
+
+        def run(self, job):
+            job.partial("Sz")
+            job.partial("ia", channel="answer")
+            if job.params.get("exhaust"):
+                raise cfa4_ai.WorkerError(
+                    "model_error", "thinking budget ran out", subcode="reasoning_exhausted"
+                )
+
+    def session(self, host_max, exhaust=False):
+        from cfa4_ai.worker import _Loop
+
+        host, worker = socket.socketpair()
+        thread = threading.Thread(
+            target=lambda: _Loop(self.Talker(), worker).serve(), daemon=True
+        )
+        thread.start()
+        reader = cfa4_ai.MessageReader(host.makefile("rb"))
+        send = lambda m: host.sendall(encode(m))  # noqa: E731
+        send({"type": "hello", "id": 0, "protocol": {"min": 1, "max": host_max}, "host": "t"})
+        caps = reader.next_message()
+        send({"type": "load", "id": 1, "impl": "llm-llamacpp", "device": "cpu"})
+        self.assertEqual(reader.next_message()["type"], "loaded")
+        send(
+            {
+                "type": "run",
+                "id": 2,
+                "job": "j1",
+                "impl": "llm-llamacpp",
+                "device": "cpu",
+                "inputs": {},
+                "outputs": {},
+                "params": {"exhaust": exhaust},
+                "tier": "final",
+            }
+        )
+        seen = []
+        while True:
+            m = reader.next_message()
+            seen.append(m)
+            if m["type"] in ("result", "error"):
+                break
+        send({"type": "shutdown", "id": 3})
+        thread.join(timeout=10)
+        host.close()
+        worker.close()
+        return caps, seen
+
+    def test_partials_arrive_in_order(self):
+        caps, seen = self.session(5)
+        self.assertEqual(caps["protocol"], 5)
+        self.assertIn("stream", caps["features"])
+        partials = [m for m in seen if m["type"] == "partial"]
+        self.assertEqual([(m["seq"], m["text"]) for m in partials], [(0, "Sz"), (1, "ia")])
+        self.assertEqual(seen[-1]["type"], "result")
+
+    def test_old_host_gets_no_stream(self):
+        caps, seen = self.session(4)
+        self.assertNotIn("stream", caps["features"])
+        self.assertEqual([m["type"] for m in seen], ["result"])
+
+    def test_error_subcode(self):
+        _, seen = self.session(5, exhaust=True)
+        self.assertEqual(seen[-1]["code"], "model_error")
+        self.assertEqual(seen[-1]["subcode"], "reasoning_exhausted")
 
 
 class UnloadFailure(unittest.TestCase):

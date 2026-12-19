@@ -1,7 +1,7 @@
-# CFA4 AI worker-protokoll, 4. változat
+# CFA4 AI worker-protokoll, 5. változat
 
-> **Állapot:** javaslat, még egyetlen worker sem valósítja meg · **Utolsó átnézés:** 2026-11-13
-> (manifest 7. változat: arany kimenetes ellenőrzés utanként; gazdajelentés 5. változat: kötegelés és licencelfogadás; 4. változat: becslés,
+> **Állapot:** javaslat, még egyetlen worker sem valósítja meg · **Utolsó átnézés:** 2026-12-19
+> (5. változat és manifest 8. változat: tokenfolyam, hiba-alkód, `llamacpp` futtató; manifest 7. változat: arany kimenetes ellenőrzés utanként; gazdajelentés 5. változat: kötegelés és licencelfogadás; 4. változat: becslés,
 > tájékoztatási kategória, ütemezés, prioritás, végrehajtási út) ·
 > **Változás:** major (3. változat: a CFA4-nek nincs fizetős része, ezért a licenckulcsos vízjel,
 > az export utáni lépés, a használati korlátok és a `limit_reached` hibakód minden változatból
@@ -39,6 +39,7 @@ load {impl, device}        ->
                            <- loaded {vram_mb}       vagy error
 run {job, inputs, outputs} ->
                            <- progress … (nem kötelező)
+           <- partial … (nem kötelező, 5. változat, `stream` képességgel)
                            <- result {outputs}       vagy error
 cancel {job}               ->
                            <- error {code: cancelled}
@@ -59,6 +60,7 @@ shutdown                   ->  (a worker kilép, kód: 0)
   | `progress` | a worker `progress` üzeneteket küld | a gazda csak szakaszonként jelez haladást |
   | `preview` | a `tier: "preview"` gyorsabb, kisebb minőségű futást jelent | a gazda nem kínál előnézeti futást |
   | `resume` | a job az utolsó kész szakasztól folytatható újraindítás után | a gazda elölről kezdi |
+  | `stream` | (5. változat) a worker `partial` üzenetekben küldi a szöveges kimenet eddig elkészült darabjait | a gazda csak a `result`-ot kapja |
 - **Kimenetek:** a `run` előre megnevezi a kimeneti puffereket. A worker ezekbe ír, a
   `result` pedig visszaadja őket. A hossz és a formátum nem változhat.
 - **Szakaszolás:** hosszú klipnél a gazda szakaszokra bontja a feladatot (`chunk`).
@@ -83,6 +85,10 @@ Az `error.code` értékei:
 | `cancelled` | a gazda megszakította | nincs teendő |
 | `protocol` | hibás üzenet | lezárja a kapcsolatot |
 | `crash` | a worker belső hibája | újraindítja a workert |
+
+Az 5. változattól az `error` üzenetnek lehet nem kötelező `subcode` mezője (`^[a-z][a-z0-9_]{0,31}$`): finomabb ok a `code` alatt, amelyet a gazda a felhasználónak meg tud magyarázni. Például `model_error` alatt `reasoning_exhausted`: a gondolkodási keret kiürült, mielőtt válasz született volna. A gazda a viselkedését a `code`-ból, nem a `subcode`-ból vezeti le; az ismeretlen `subcode`-ot figyelmen kívül hagyja.
+
+**Tokenfolyam** (5. változat, `stream` képesség): a `partial` üzenet (`job`, `seq`, `text`, nem kötelező `channel`: `answer` vagy `reasoning`) a futás szöveges kimenetének következő darabja. A `seq` futásonként 0-tól, hézag nélkül nő; egy darab legfeljebb 65 536 karakter. A `result` ettől függetlenül a teljes kimenetet hordozza, a gazda a `partial` üzeneteket elhagyhatja. `stream` képesség nélkül a worker nem küld `partial` üzenetet, és az 5. változat nélküli kapcsolaton a `stream` nem hirdethető. Megszakításkor (`cancel`) a már elküldött darabok érvényesek maradnak, a futás `cancelled` hibával zárul.
 
 A worker összeomlása nem omlaszthatja össze a CFA4-et. Ha a socket bezárul, a gazda minden
 futó feladatot `crash` hibával zár le, és újraindítja a workert.
@@ -114,6 +120,8 @@ protokollverziót kap. A gazda egyszerre több verziót is támogathat, a közö
 | 3 | A CFA4-nek nincs fizetős része (2026-11-08): a `caps.post_export`, a `caps.limits.watermark_above_height`, `max_duration_s` és `max_output_height`, valamint a `limit_reached` hibakód minden változatból kikerült (4. pont). Egyébként azonos a 2. változattal. |
 | 4 | Matte-worker (2026-12-12, F1): `caps.features` új értékei `matte`, `recurrent`, `seek`; nem kötelező `run.sequence` (`clip`, `scope` full/preview, `frame`, `state` reset/continue/recover, `warmup`); nem kötelező `result.state` (`epoch`, `frame`); új hibakód `state_stale`. A `matte` kimenet `gray8/gray16/gray32f`, straight alfa, 0..=1; a `foreground` nem premultiplikált. A `continue` csak ugyanazon klip+scope+job előző `state.frame + 1` képkockájára érvényes, különben `state_stale`; megszakítás, `crash` és `model_error` után az állapot érvénytelen (csak `reset`/`recover`). A manifest 7. változata (`behavior.recurrent`) külön PR. |
 
+| 5 | Tokenfolyam és hiba-alkód (2026-12-19, LLM-F1, SDK S16): `caps.features` új értéke `stream`; új `partial` üzenet (`job`, `seq`, `text`, nem kötelező `channel`); nem kötelező `error.subcode`. A korábbi változatok érvényesek maradnak. |
+
 A manifest verzióját a `manifest_version` mező adja meg, és a séma minden támogatott verziót
 elfogad:
 
@@ -126,6 +134,7 @@ elfogad:
 | 5 | Kötelező `paths`: az igazolt végrehajtási utak (eszköz, pontosság, offload, csempézés, mért VRAM, RAM és sebesség, a mérés helye, dátuma és a `run-minspec.sh` profilja). Pontosan egy a referencia-út; a többi `tolerance` mezőben adja meg, mennyire térhet el tőle (`exact`, `max_abs`, `psnr_db`, `boundary_ms`), és az `automatic` jelzi, hogy a gazda magától válthat-e rá. A licenc- és súlyszabály a 3., a kulcsszabály a 4. változaté. |
 | 6 | Azonos az 5. változattal; az `edition` (`free`/`paid`) mező minden változatból kikerült, mert a CFA4-nek nincs fizetős része (2026-11-08). |
 | 7 | Minden út `validated.golden` mezőben rögzíti az eredményhelyességi ellenőrzést (2026-11-13; lásd lent). Egyébként azonos a 6. változattal. |
+| 8 | `runtime.kind = "llamacpp"` (2026-12-19, LLM-F1, SDK S16): llama.cpp-családú szervert futtató SDK-worker (a worker gyermekfolyamatként felügyeli, a protokollüzeneteket lefordítja; a gyermek API-ja nem látszik kifelé). A `llamacpp` csak a 8. változattól érvényes; egyébként azonos a 7. változattal (kötelező `paths` és `validated.golden`). Példa: `examples/manifests/llm-llamacpp.toml`. |
 
 **Elérhetőség az 5. változattól** (AI ADR 0008, 3. pont, tulajdonosi döntés, 2026-11-07): egy
 implementáció egy gépen akkor elérhető, ha legalább egy `paths` eleme elfér rajta a CFA4

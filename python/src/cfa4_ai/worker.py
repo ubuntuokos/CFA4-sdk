@@ -74,7 +74,9 @@ class Job:
             return
         text = str(text).encode("utf-8", "replace").decode("utf-8")
         for start in range(0, len(text), 65536):
-            self._send_partial(self, self._partial_seq, text[start : start + 65536], channel)
+            self._send_partial(
+                self, self._partial_seq, text[start : start + 65536], channel
+            )
             self._partial_seq += 1
 
 
@@ -331,7 +333,11 @@ class _Loop:
                 self.send(reply[1])
             else:
                 self.error(
-                    reply[1], reply[2], m["id"], job.id, getattr(reply[2], "subcode", None)
+                    reply[1],
+                    reply[2],
+                    m["id"],
+                    job.id,
+                    getattr(reply[2], "subcode", None),
                 )
         except OSError:
             pass

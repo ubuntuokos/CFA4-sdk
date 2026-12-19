@@ -505,7 +505,9 @@ class TokenStream(unittest.TestCase):
             job.partial("ia", channel="answer")
             if job.params.get("exhaust"):
                 raise cfa4_ai.WorkerError(
-                    "model_error", "thinking budget ran out", subcode="reasoning_exhausted"
+                    "model_error",
+                    "thinking budget ran out",
+                    subcode="reasoning_exhausted",
                 )
 
     def session(self, host_max, exhaust=False):
@@ -517,8 +519,15 @@ class TokenStream(unittest.TestCase):
         )
         thread.start()
         reader = cfa4_ai.MessageReader(host.makefile("rb"))
-        send = lambda m: host.sendall(encode(m))  # noqa: E731
-        send({"type": "hello", "id": 0, "protocol": {"min": 1, "max": host_max}, "host": "t"})
+        send = lambda m: host.sendall(encode(m))
+        send(
+            {
+                "type": "hello",
+                "id": 0,
+                "protocol": {"min": 1, "max": host_max},
+                "host": "t",
+            }
+        )
         caps = reader.next_message()
         send({"type": "load", "id": 1, "impl": "llm-llamacpp", "device": "cpu"})
         self.assertEqual(reader.next_message()["type"], "loaded")
@@ -552,7 +561,9 @@ class TokenStream(unittest.TestCase):
         self.assertEqual(caps["protocol"], 5)
         self.assertIn("stream", caps["features"])
         partials = [m for m in seen if m["type"] == "partial"]
-        self.assertEqual([(m["seq"], m["text"]) for m in partials], [(0, "Sz"), (1, "ia")])
+        self.assertEqual(
+            [(m["seq"], m["text"]) for m in partials], [(0, "Sz"), (1, "ia")]
+        )
         self.assertEqual(seen[-1]["type"], "result")
 
     def test_old_host_gets_no_stream(self):

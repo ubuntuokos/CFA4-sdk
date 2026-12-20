@@ -137,7 +137,7 @@ Ez a szabály a CFA4 tervezési folyamatának kötelező része: **minden felhas
 - **R1.8, R1.9, R1.16:** a `cfa4-branch-ownership` ellenőrzés csak a CFA4-editorban és a CFA4-AI_modulesban fut; itt ezek a szabályok kézik. [kézi]
 - **R3.5, R4.2, R5.9:** a `test_independence.py`, a `cargo xtask assets` és a `cargo xtask layers` csak a CFA4-editorban és a CFA4-AI_modulesban fut; itt ezek a szabályok kézik. [kézi]
 - **R5.12** paritástesztje (`human_only`) csak a CFA4-editorban fut; itt a szabály kézi. [kézi]
-- **R4.5, R5.1, R5.6, R5.11, R6.4:** a `rules_guard` itt is fut (`.github/workflows/cfa4-rules-guard.yml`, CFA4-DEV-RULES-BEFEJEZES-001 D4): a CFA4-editor `scripts/ci/rules_guard.py`-jét rögzített commitból tölti le, SHA-256-tal ellenőrzi és futtatja; a szkript GPL-3.0-or-later, ezért nem kerül ebbe az MIT OR Apache-2.0 tárolóba (SDK-szabályok 1.), csak a CI futtatja. Kivétel csak a `scripts/ci/rules_guard_allow.txt`-ben, tulajdonosi jóváhagyással. [CI: `rules-guard`]
+- **R4.5, R5.1, R5.6, R5.11, R6.4:** a `rules_guard` itt is fut (`.github/workflows/ci.yml` `rules-guard` jobja, a `cfa4-gate` része, CFA4-DEV-RULES-BEFEJEZES-001 D4): a CFA4-editor `scripts/ci/rules_guard.py`-jét rögzített commitból tölti le, SHA-256-tal ellenőrzi és futtatja; a szkript GPL-3.0-or-later, ezért nem kerül ebbe az MIT OR Apache-2.0 tárolóba (SDK-szabályok 1.), csak a CI futtatja. Kivétel csak a `scripts/ci/rules_guard_allow.txt`-ben, tulajdonosi jóváhagyással. [CI: `rules-guard`]
 
 ### SDK-szabályok
 

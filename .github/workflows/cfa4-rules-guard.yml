@@ -27,8 +27,8 @@ jobs:
           persist-credentials: false
       - name: R5.11, R4.5, R5.6, R5.1, R6.4
         env:
-          GUARD_COMMIT: eb40767fd4c55ddd01103c9d03b7c17fd49b99d7
-          GUARD_SHA256: adb0d7e7c5ff341cfd5b5cb8b58810590a1a09883bf1f6cb6475be520c981194
+          GUARD_COMMIT: a204913e159e5e7979e49be5e1cf1f03774da80e
+          GUARD_SHA256: 31106508cd1c98566ea363175a944ae9b24d45a12ca56fbc184e6e1e74024cb1
         run: |
           guard="$RUNNER_TEMP/rules_guard.py"
           curl -fsSL --retry 3 -o "$guard" \

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ubuntuokos/CFA4-sdk/schemas/protocol.schema.json",
   "title": "CFA4 AI worker protocol message",
-  "description": "One JSON-lines message between the CFA4 host and a worker. Protocol version 4 (CFA4 has no paid part: no licence-key watermark, post-export step, usage caps or limit_reached in any version); versions 1 (no caps.features), 2 and 3 are still accepted. Frames travel in shared memory; messages only reference them.",
+  "description": "One JSON-lines message between the CFA4 host and a worker. Protocol version 5 (CFA4 has no paid part: no licence-key watermark, post-export step, usage caps or limit_reached in any version); versions 1 (no caps.features), 2, 3 and 4 are still accepted. Frames travel in shared memory; messages only reference them.",
   "oneOf": [
     { "$ref": "#/$defs/hello" },
     { "$ref": "#/$defs/caps" },
@@ -10,6 +10,7 @@
     { "$ref": "#/$defs/loaded" },
     { "$ref": "#/$defs/run" },
     { "$ref": "#/$defs/progress" },
+    { "$ref": "#/$defs/partial" },
     { "$ref": "#/$defs/result" },
     { "$ref": "#/$defs/cancel" },
     { "$ref": "#/$defs/unload" },
@@ -126,10 +127,10 @@
         },
         "devices": { "type": "array", "uniqueItems": true, "items": { "$ref": "#/$defs/device" } },
         "features": {
-          "description": "Version 2. Optional behaviours the worker supports; the host offers only these. cancel: stops a run mid-chunk; progress: sends progress; preview: honours tier preview; resume: continues a job from its last finished chunk. Version 4: matte (gray matte output, straight alpha 0..1), recurrent (carries state between frames, honours run.sequence), seek (restarts from reset or recover).",
+          "description": "Version 2. Optional behaviours the worker supports; the host offers only these. cancel: stops a run mid-chunk; progress: sends progress; preview: honours tier preview; resume: continues a job from its last finished chunk. Version 4: matte (gray matte output, straight alpha 0..1), recurrent (carries state between frames, honours run.sequence), seek (restarts from reset or recover). Version 5: stream (sends partial messages with the text produced so far; without it the host gets only the result).",
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["cancel", "progress", "preview", "resume", "matte", "recurrent", "seek"] }
+          "items": { "enum": ["cancel", "progress", "preview", "resume", "matte", "recurrent", "seek", "stream"] }
         }
       },
       "if": { "properties": { "protocol": { "const": 1 } } },
@@ -227,6 +228,24 @@
         "done": { "type": "integer", "minimum": 0 },
         "total": { "type": "integer", "minimum": 1 },
         "stage": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "partial": {
+      "description": "Version 5, worker -> host, optional, any number per run; only from a worker that lists the stream feature. The next piece of text of the run's text output (a token stream). seq counts from 0 without gaps per run. The result still carries the complete output; the host may ignore partial messages.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "id", "reply_to", "job", "seq", "text"],
+      "properties": {
+        "type": { "const": "partial" },
+        "id": { "$ref": "#/$defs/id" },
+        "reply_to": { "$ref": "#/$defs/replyTo" },
+        "job": { "$ref": "#/$defs/jobId" },
+        "seq": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+        "text": { "type": "string", "maxLength": 65536 },
+        "channel": {
+          "description": "answer (default): text of the answer; reasoning: the model's thinking text, shown apart from the answer.",
+          "enum": ["answer", "reasoning"]
+        }
       }
     },
     "result": {
@@ -330,7 +349,12 @@
           "enum": ["oom", "invalid_input", "model_error", "model_missing", "unsupported", "cancelled", "state_stale", "protocol", "crash"]
         },
         "message": { "type": "string", "maxLength": 2000 },
-        "retryable": { "type": "boolean" }
+        "retryable": { "type": "boolean" },
+        "subcode": {
+          "description": "Version 5: a finer reason under code, for the host to explain it (for example reasoning_exhausted under model_error: the thinking budget ran out before an answer).",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]{0,31}$"
+        }
       }
     },
     "shutdown": {

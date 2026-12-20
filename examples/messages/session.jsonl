@@ -1,5 +1,5 @@
-{"type":"hello","id":0,"protocol":{"min":1,"max":1},"host":"cfa4 0.1.0"}
-{"type":"caps","id":0,"reply_to":0,"protocol":1,"worker":{"name":"cfa4-onnx-worker","version":"0.1.0","license":"MIT OR Apache-2.0"},"impls":["bgswap-onnx"],"limits":{"max_jobs":1,"max_buffer_bytes":268435456},"devices":[0,"cpu"]}
+{"type":"hello","id":0,"protocol":{"min":1,"max":5},"host":"cfa4 0.1.0"}
+{"type":"caps","id":0,"reply_to":0,"protocol":5,"worker":{"name":"cfa4-onnx-worker","version":"0.1.0","license":"MIT OR Apache-2.0"},"impls":["bgswap-onnx","llm-llamacpp"],"limits":{"max_jobs":1,"max_buffer_bytes":268435456},"devices":[0,"cpu"],"features":["cancel","progress","stream"]}
 {"type":"load","id":1,"impl":"bgswap-onnx","device":0,"precision":"fp16","weights_dir":"/home/user/.local/share/cfa4/models"}
 {"type":"loaded","id":1,"reply_to":1,"impl":"bgswap-onnx","vram_mb":1980}
 {"type":"run","id":2,"job":"j-42","impl":"bgswap-onnx","device":0,"inputs":{"src":{"shm":"/cfa4-ai-j42-in","offset":0,"len":49766400,"kind":"frame","width":1920,"height":1080,"stride":5760,"frames":8,"format":"rgb8","color":"srgb"}},"outputs":{"out":{"shm":"/cfa4-ai-j42-out","offset":0,"len":66355200,"kind":"frame","width":1920,"height":1080,"stride":7680,"frames":8,"format":"rgba8","color":"srgb","premultiplied":false}},"params":{"refine":true},"tier":"final","range":{"start":120,"count":8},"chunk":{"index":0,"count":3}}
@@ -12,4 +12,10 @@
 {"type":"loaded","id":5,"reply_to":5,"impl":"bgswap-onnx","vram_mb":0}
 {"type":"unload","id":6,"impl":"bgswap-onnx","device":0}
 {"type":"stats","id":6,"reply_to":6,"loaded":[{"impl":"bgswap-onnx","device":"cpu","vram_mb":0}],"rss_mb":610}
+{"type":"load","id":8,"impl":"llm-llamacpp","device":"cpu","precision":"int4","weights_dir":"/home/user/.local/share/cfa4/models"}
+{"type":"loaded","id":8,"reply_to":8,"impl":"llm-llamacpp","vram_mb":0}
+{"type":"run","id":9,"job":"j-44","impl":"llm-llamacpp","device":"cpu","inputs":{"prompt":{"shm":"/cfa4-ai-j44-in","offset":0,"len":64,"kind":"json","format":"utf8-json"}},"outputs":{"text":{"shm":"/cfa4-ai-j44-out","offset":0,"len":4096,"kind":"json","format":"utf8-json"}},"params":{},"tier":"final"}
+{"type":"partial","id":8,"reply_to":9,"job":"j-44","seq":0,"text":"Szia"}
+{"type":"partial","id":9,"reply_to":9,"job":"j-44","seq":1,"text":" világ"}
+{"type":"result","id":10,"reply_to":9,"job":"j-44","outputs":{"text":{"shm":"/cfa4-ai-j44-out","offset":0,"len":4096,"kind":"json","format":"utf8-json"}}}
 {"type":"shutdown","id":7}

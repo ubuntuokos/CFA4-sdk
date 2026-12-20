@@ -12,3 +12,7 @@
 {"type":"stats","id":6,"loaded":[]}
 {"type":"error","id":7,"code":"crash","message":"worker restarted"}
 {"type":"shutdown","id":5}
+{"type":"caps","id":0,"reply_to":0,"protocol":5,"worker":{"name":"cfa4-llm-worker","version":"0.1.0","license":"GPL-3.0-or-later"},"impls":["llm-llamacpp"],"limits":{"max_jobs":1},"features":["cancel","progress","stream"]}
+{"type":"partial","id":6,"reply_to":8,"job":"llm_1","seq":0,"text":"Szia"}
+{"type":"partial","id":7,"reply_to":8,"job":"llm_1","seq":1,"text":"A válasz előtti gondolat","channel":"reasoning"}
+{"type":"error","id":8,"reply_to":8,"job":"llm_1","code":"model_error","message":"the thinking budget ran out before an answer","retryable":false,"subcode":"reasoning_exhausted"}

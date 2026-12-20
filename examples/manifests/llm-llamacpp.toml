@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Manifest version 8: runtime.kind = "llamacpp" (OpenSet-LLM plan, LLM-F1, SDK S16). A llama.cpp-family
+# server runs as a child process of an SDK worker; the worker translates the protocol (version 5:
+# the stream feature sends the text as partial messages). Placeholder values: the capability id,
+# model, URL, revision, hashes, sizes and measurements are not chosen yet. The user downloads
+# the model; CFA4 does not distribute it.
+manifest_version = 8
+
+[capability]
+id      = "AI-199"
+impl    = "llm-llamacpp"
+version = "0.1.0"
+family  = "M8"
+name    = "Helyi nyelvi modell (llama.cpp)"
+shape   = "text->text"
+scope   = "clip"
+
+[runtime]
+kind      = "llamacpp"
+providers = ["cuda", "cpu"]
+precision = ["int4"]
+protocol  = 5
+
+[io]
+inputs  = [{ name = "prompt", type = "text" }]
+outputs = [{ name = "text", type = "text" }]
+
+[resources]
+vram_mb = { "any" = 9000 }
+ram_mb  = 12000
+load_ms = 20000
+
+# The reference path: the GPU.
+[[paths]]
+id        = "cuda-int4"
+reference = true
+provider  = "cuda"
+precision = "int4"
+offload   = "none"
+vram_mb   = { "any" = 9000 }
+fps_hint  = { "any" = 20.0 }
+validated = { device = "NVIDIA GeForce RTX 3060 12GB", date = "2026-12-19", profile = "minimum", golden = { set = "llm-golden", cases = 24 } }
+
+# The CPU path in a separate process while the GPUs are busy: slower, the host asks the user first.
+[[paths]]
+id        = "cpu-int4"
+provider  = "cpu"
+precision = "int4"
+vram_mb   = { "any" = 0 }
+ram_mb    = 14000
+fps_hint  = { "any" = 5.0 }
+tolerance = { metric = "exact", value = 0, automatic = false }
+validated = { device = "8 cores, AVX2 (run-minspec)", date = "2026-12-19", profile = "minimum", golden = { set = "llm-golden", cases = 24, worst = 0 } }
+
+[behavior]
+deterministic = true
+seedable      = true
+cancellable   = "chunk"
+checkpoint    = false
+
+[[weights]]
+file      = "llm/model-int4.gguf"
+url       = "https://example.invalid/llm/model-int4.gguf"
+revision  = "0000000000000000000000000000000000000000"
+format    = "gguf"
+sha256    = "0000000000000000000000000000000000000000000000000000000000000000"
+size_mb   = 9000
+precision = "int4"
+
+[license]
+notes = "Example only: the host shows the four parts and asks for a one-time acceptance before the download."
+
+[license.code]
+spdx       = "MIT"
+commercial = "yes"
+
+[license.dependencies]
+spdx       = "MIT"
+commercial = "yes"
+url        = "https://github.com/ggml-org/llama.cpp/blob/master/LICENSE"
+
+[license.weights]
+spdx       = "NOASSERTION"
+commercial = "unknown"
+
+[license.dataset]
+spdx       = "NOASSERTION"
+commercial = "unknown"

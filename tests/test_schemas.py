@@ -340,6 +340,28 @@ class ManifestSchema(unittest.TestCase):
                     broken["capability"]["edition"] = edition
                     self.assert_invalid(broken, f"edition in version {version}")
 
+    def test_version_8_llamacpp(self):
+        """runtime.kind llamacpp exists from manifest version 8 (SDK S16); 8 is otherwise 7."""
+        manifests = dict(self.manifests())
+        v8 = manifests[EXAMPLES / "manifests" / "llm-llamacpp.toml"]
+        self.assertEqual(v8["manifest_version"], 8)
+        self.assertEqual(v8["runtime"]["kind"], "llamacpp")
+        for version in (1, 2, 3, 4, 5, 6, 7):
+            with self.subTest(version=version):
+                broken = copy.deepcopy(v8)
+                broken["manifest_version"] = version
+                self.assert_invalid(broken, f"llamacpp in version {version}")
+        broken = copy.deepcopy(v8)
+        del broken["paths"][0]["validated"]["golden"]
+        self.assert_invalid(broken, "version 8 path without golden")
+        broken = copy.deepcopy(v8)
+        broken["runtime"]["kind"] = "llama"
+        self.assert_invalid(broken, "unknown runtime kind")
+        # Older kinds stay valid in version 8.
+        ok = copy.deepcopy(v8)
+        ok["runtime"]["kind"] = "onnx"
+        self.assertEqual([e.message for e in self.validator.iter_errors(ok)], [])
+
     def test_version_7_golden_check(self):
         """Every path records its golden-output check against the reference (2026-11-13)."""
         manifests = dict(self.manifests())

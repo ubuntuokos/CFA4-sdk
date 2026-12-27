@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+[package]
+name = "cfa4-sdk-vision3d"
+description = "CFA4 Vision and 3D SDK: image, colour, scene descriptors and adapter contracts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+cfa4-sdk-core = { path = "../cfa4-sdk-core" }
+
+[lints]
+workspace = true

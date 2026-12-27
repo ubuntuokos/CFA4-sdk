@@ -112,6 +112,17 @@ class RegistryApi(unittest.TestCase):
                 self.assertTrue(donor.version)
                 self.assertTrue(donor.commit)
                 self.assertTrue(donor.spdx)
+            elif donor.phase == "F3":
+                if donor.id in {"cuda", "rocm-hip", "tensorrt", "nvidia-optical-flow"}:
+                    self.assertEqual(donor.status, "planned")
+                    self.assertIsNone(donor.version)
+                    self.assertIsNone(donor.commit)
+                    self.assertIsNone(donor.spdx)
+                else:
+                    self.assertEqual(donor.status, "verified")
+                    self.assertTrue(donor.version)
+                    self.assertTrue(donor.commit)
+                    self.assertTrue(donor.spdx)
             else:
                 self.assertEqual(donor.status, "planned")
                 self.assertIsNone(donor.version)

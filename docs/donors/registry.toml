@@ -63,18 +63,26 @@ id = "onnxruntime"
 name = "ONNX Runtime"
 category = "ai-gpu"
 phase = "F3"
-status = "planned"
+status = "verified"
+version = "1.32.0"
+commit = "fab30a46491a40f5e4c968b80e8a59acbbb91b53"
+spdx = "MIT"
+dependencies = []
 connection = "optional_runtime"
-notes = "Licence and pin checked in F3; no automatic runtime enablement."
+notes = "Checked from GitHub release v1.32.0 and LICENSE MIT. Optional runtime; SDK never enables it automatically."
 
 [[donors]]
 id = "llamacpp"
 name = "llama.cpp"
 category = "ai-gpu"
 phase = "F3"
-status = "planned"
+status = "verified"
+version = "1.2.0"
+commit = "7b923e60af99239b876f33c192b736623ab573cf"
+spdx = "MIT"
+dependencies = []
 connection = "external_process"
-notes = "Existing manifest v8 and protocol v5 stream stay unchanged."
+notes = "Checked from GitHub tag v1.2.0 and LICENSE MIT. Existing manifest v8 and protocol v5 stream stay unchanged."
 
 [[donors]]
 id = "cuda"
@@ -83,7 +91,7 @@ category = "ai-gpu"
 phase = "F3"
 status = "planned"
 connection = "optional_runtime"
-notes = "Closed vendor runtime; adapter interface only, CPU fallback required."
+notes = "Public download page lists a toolkit version, but no public source commit exists. Closed vendor runtime; adapter only."
 
 [[donors]]
 id = "rocm-hip"
@@ -92,25 +100,33 @@ category = "ai-gpu"
 phase = "F3"
 status = "planned"
 connection = "optional_runtime"
-notes = "AMD GPU path with a CPU fallback."
+notes = "ROCm 10.2.0 is public, but the HIP source pin for that release is not a single verified commit. AMD path with CPU fallback."
 
 [[donors]]
 id = "migraphx"
 name = "MIGraphX"
 category = "ai-gpu"
 phase = "F3"
-status = "planned"
+status = "verified"
+version = "2.19.0"
+commit = "92f34981c5fdf2bb6ced168404193b216aab8afe"
+spdx = "MIT"
+dependencies = []
 connection = "optional_runtime"
-notes = "Licence and pin checked in F3."
+notes = "Checked from GitHub tag rocm-10.2, CMakeLists version 2.19.0 and LICENSE MIT. AMD inference path; CPU fallback required."
 
 [[donors]]
 id = "openvino"
 name = "OpenVINO"
 category = "ai-gpu"
 phase = "F3"
-status = "planned"
+status = "verified"
+version = "2026.5.1"
+commit = "ab249a03430353404a8946c3dca889f7a469d78f"
+spdx = "Apache-2.0"
+dependencies = []
 connection = "optional_runtime"
-notes = "Intel/CPU path; licence and pin checked in F3."
+notes = "Checked from GitHub tag 2026.5.1 and LICENSE Apache-2.0. Intel/CPU path; SDK never enables the runtime automatically."
 
 [[donors]]
 id = "tensorrt"
@@ -119,43 +135,59 @@ category = "ai-gpu"
 phase = "F3"
 status = "planned"
 connection = "optional_runtime"
-notes = "Closed vendor runtime; adapter interface only."
+notes = "Docs list 11.5.1 and the OSS repo has v11.5, but the closed runtime commit is not a public pin. Adapter only."
 
 [[donors]]
 id = "tensorrt-llm"
 name = "TensorRT-LLM"
 category = "ai-gpu"
 phase = "F3"
-status = "planned"
+status = "verified"
+version = "1.3.0"
+commit = "c66df86d8aab46949d25e072edce20a541f7aea6"
+spdx = "Apache-2.0"
+dependencies = []
 connection = "optional_runtime"
-notes = "Licence and pin checked in F3."
+notes = "Checked from GitHub tag v1.3.0 and LICENSE. Project is Apache-2.0 unless noted; some kernel dirs use NVIDIA SLA and stay outside."
 
 [[donors]]
 id = "deepstream"
 name = "DeepStream"
 category = "ai-gpu"
 phase = "F3"
-status = "planned"
+status = "verified"
+version = "9.2.0"
+commit = "2a77198174b5d815a57c9ebd1bfd89ca7700ccb2"
+spdx = "Apache-2.0 AND CC-BY-4.0"
+dependencies = []
 connection = "external_process"
-notes = "Closed vendor runtime; adapter interface only."
+notes = "Checked from GitHub tag v9.2.0 and LICENSE. Public source is Apache-2.0 and CC-BY-4.0; proprietary runtime stays outside."
 
 [[donors]]
 id = "cuvs"
 name = "cuVS"
 category = "ai-gpu"
 phase = "F3"
-status = "planned"
+status = "verified"
+version = "26.12.00"
+commit = "696ea9c35cc89cb07c1c10d11b8fec274e4186e5"
+spdx = "Apache-2.0"
+dependencies = ["libraft", "librmm", "libkvikio"]
 connection = "optional_runtime"
-notes = "Licence and pin checked in F3."
+notes = "Checked from GitHub tag v26.12.00 on NVIDIA/cuvs and LICENSE Apache-2.0. CUDA remains a separate planned donor."
 
 [[donors]]
 id = "nvimagecodec"
 name = "nvImageCodec"
 category = "ai-gpu"
 phase = "F3"
-status = "planned"
+status = "verified"
+version = "0.10.1"
+commit = "66a43a0f88de8896392e58b2027ea6e8cf4b7a25"
+spdx = "Apache-2.0"
+dependencies = []
 connection = "optional_runtime"
-notes = "Licence and pin checked in F3."
+notes = "Checked from GitHub tag v0.10.1 and LICENSE.txt Apache-2.0. CUDA runtime stays outside this repository."
 
 [[donors]]
 id = "nvidia-optical-flow"
@@ -164,16 +196,20 @@ category = "ai-gpu"
 phase = "F3"
 status = "planned"
 connection = "optional_runtime"
-notes = "Closed vendor runtime; adapter interface only."
+notes = "Download requires a vendor login and no public source commit was verified. Closed vendor runtime; adapter only."
 
 [[donors]]
 id = "vulkan-compute"
 name = "Vulkan Compute"
 category = "ai-gpu"
 phase = "F3"
-status = "planned"
+status = "verified"
+version = "1.4.370.0"
+commit = "ca4ece43971296ea761ab4d80425b2bdc142db71"
+spdx = "Apache-2.0 OR MIT"
+dependencies = []
 connection = "adapter"
-notes = "Vendor-neutral GPU compute path."
+notes = "Checked from Khronos Vulkan-Headers tag vulkan-sdk-1.4.370.0 and LICENSE.md. Vendor-neutral compute path; SDK does not create an instance."
 
 [[donors]]
 id = "opencv"

@@ -11,6 +11,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cfa4-sdk-ai"
+version = "0.2.0"
+dependencies = [
+ "cfa4-sdk-core",
+]
+
+[[package]]
 name = "cfa4-sdk-core"
 version = "0.2.0"
 dependencies = [

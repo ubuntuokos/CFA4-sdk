@@ -11,36 +11,52 @@ id = "gstreamer"
 name = "GStreamer"
 category = "media"
 phase = "F2"
-status = "planned"
+status = "verified"
+version = "1.28.10"
+commit = "fea5694389465beb0db27ded66e40c9be4e705bf"
+spdx = "LGPL-2.1-or-later"
+dependencies = ["glib-2.0", "gobject-2.0", "gmodule-no-export-2.0", "gio-2.0", "gio-unix-2.0"]
 connection = "adapter"
-notes = "Licence and pin checked in F2; SDK stores the adapter contract only."
+notes = "Checked from gstreamer.freedesktop.org 1.28.10 tarball listing, GitLab tag 1.28.10 peeled commit, COPYING LGPL 2.1 and gst.h or-later header. Core meson deps only. SDK stores the adapter contract; plugins are not bundled."
 
 [[donors]]
 id = "ffmpeg"
 name = "FFmpeg"
 category = "media"
 phase = "F2"
-status = "planned"
+status = "verified"
+version = "9.1"
+commit = "74e4393595cf2b5857f0da925c4e0dd74ea306e5"
+spdx = "LGPL-2.1-or-later"
+dependencies = []
 connection = "external_process"
-notes = "Licence and pin checked in F2; donor code stays outside this repository."
+notes = "Checked from ffmpeg.org download page (9.1 released 2026-11-20), GitHub tag n9.1 peeled commit, LICENSE.md and avcodec.h. Default configure needs no external library; optional list exceeds registry maxItems 64 and is summarised in docs/guides/media-sdk.md. GPL-enabled builds stay outside this repo."
 
 [[donors]]
 id = "mlt"
 name = "MLT"
 category = "media"
 phase = "F2"
-status = "planned"
+status = "verified"
+version = "7.42.0"
+commit = "11e84ecf42e1a7bc885953afa58ba35d228a76ad"
+spdx = "LGPL-2.1-or-later"
+dependencies = ["Threads", "libdl", "libm"]
 connection = "external_process"
-notes = "Licence and pin checked in F2; donor code stays outside this repository."
+notes = "Checked from GitHub release v7.42.0, tag commit, COPYING and mlt.h or-later header. Core framework deps only. Default CMake enables optional modules including FFmpeg and GPL modules; those stay in a separate worker process."
 
 [[donors]]
 id = "opentimelineio"
 name = "OpenTimelineIO"
 category = "media"
 phase = "F2"
-status = "planned"
+status = "verified"
+version = "0.18.1"
+commit = "44236713c1db295a6ffc66189ae98dbdfd0cb9c4"
+spdx = "Apache-2.0"
+dependencies = ["Imath", "RapidJSON", "pybind11"]
 connection = "adapter"
-notes = "Licence and pin checked in F2."
+notes = "Checked from GitHub tag v0.18.1, LICENSE.txt Apache License 2.0, CMakeLists Imath and RapidJSON, Python bindings pybind11. CMakeLists labels the licence Modified Apache 2.0; the LICENSE.txt file is Apache 2.0. SDK uses a local JSON bridge and does not link the donor."
 
 [[donors]]
 id = "onnxruntime"

@@ -12,8 +12,16 @@ fn f1_registry_toml_loads_locally() {
     let registry = SdkRegistry::load_toml(&path).unwrap();
     assert!(registry.donors().count() >= 1);
     for donor in registry.donors() {
-        assert!(donor.version.is_none());
-        assert!(donor.commit.is_none());
-        assert!(donor.spdx.is_none());
+        if donor.phase == "F2" {
+            assert_eq!(donor.status, cfa4_sdk_core::DonorStatus::Verified);
+            assert!(donor.version.is_some());
+            assert!(donor.commit.is_some());
+            assert!(donor.spdx.is_some());
+        } else {
+            assert_eq!(donor.status, cfa4_sdk_core::DonorStatus::Planned);
+            assert!(donor.version.is_none());
+            assert!(donor.commit.is_none());
+            assert!(donor.spdx.is_none());
+        }
     }
 }

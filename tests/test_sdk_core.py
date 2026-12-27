@@ -66,7 +66,7 @@ class PublicApi(unittest.TestCase):
         )
 
     def test_sdk_package_has_no_third_party_imports(self):
-        for path in (ROOT / "python" / "src" / "cfa4_sdk").glob("*.py"):
+        for path in (ROOT / "python" / "src" / "cfa4_sdk").rglob("*.py"):
             text = path.read_text(encoding="utf-8")
             self.assertNotIn("import jsonschema", text)
             self.assertNotIn("import requests", text)
@@ -107,10 +107,16 @@ class RegistryApi(unittest.TestCase):
         donors = registry.donors()
         self.assertGreaterEqual(len(donors), 1)
         for donor in donors:
-            self.assertEqual(donor.status, "planned")
-            self.assertIsNone(donor.version)
-            self.assertIsNone(donor.commit)
-            self.assertIsNone(donor.spdx)
+            if donor.phase == "F2":
+                self.assertEqual(donor.status, "verified")
+                self.assertTrue(donor.version)
+                self.assertTrue(donor.commit)
+                self.assertTrue(donor.spdx)
+            else:
+                self.assertEqual(donor.status, "planned")
+                self.assertIsNone(donor.version)
+                self.assertIsNone(donor.commit)
+                self.assertIsNone(donor.spdx)
 
     def test_planned_donor_cannot_invent_licence(self):
         registry = SdkRegistry()

@@ -373,72 +373,105 @@ id = "pipewire"
 name = "PipeWire"
 category = "audio"
 phase = "F5"
-status = "planned"
+status = "verified"
+version = "1.6.12"
+commit = "d3069f761fe7d6e54980d55d59de22ce8cdf6bb4"
+spdx = "MIT"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F5."
+notes = "Checked from GitHub mirror tag 1.6.12 and COPYING MIT. Canonical source is the freedesktop GitLab. SDK never opens a PipeWire connection."
 
 [[donors]]
 id = "juce"
 name = "JUCE"
 category = "audio"
 phase = "F5"
-status = "planned"
+status = "verified"
+version = "9.0.7"
+commit = "ae9ad0d7bc5f7a96d11c69b23c1560132aadb99a"
+spdx = "AGPL-3.0-only OR LicenseRef-JUCE-9"
+dependencies = []
 connection = "external_process"
-notes = "Donor code stays outside this repository; licence checked in F5."
+notes = "Checked from GitHub release 9.0.7 and LICENSE.md dual licence. Donor code stays outside this repository; external process only."
 
 [[donors]]
 id = "rnnoise"
 name = "RNNoise"
 category = "audio"
 phase = "F5"
-status = "planned"
+status = "verified"
+version = "0.2"
+commit = "904a876dce1f9ab8860c0a5000ed151f9f6eef58"
+spdx = "BSD-3-Clause"
+dependencies = []
 connection = "adapter"
-notes = "Model files are not distributed by CFA4."
+notes = "Checked from GitHub release v0.2 and COPYING BSD-3-Clause. Model files are not distributed by CFA4."
 
 [[donors]]
 id = "rubberband"
 name = "Rubber Band"
 category = "audio"
 phase = "F5"
-status = "planned"
+status = "verified"
+version = "4.0.0"
+commit = "1d95888bec3ae0a17c0c4af791810d5a63f6bc35"
+spdx = "GPL-2.0-or-later OR LicenseRef-RubberBand-Commercial"
+dependencies = []
 connection = "external_process"
-notes = "Donor code stays outside this repository; licence checked in F5."
+notes = "Checked from GitHub tag v4.0.0 and README.md dual licence. Donor code stays outside this repository; external process only."
 
 [[donors]]
 id = "libsndfile"
 name = "libsndfile"
 category = "audio"
 phase = "F5"
-status = "planned"
+status = "verified"
+version = "1.2.2"
+commit = "72f6af15e8f85157bd622ed45b979025828b7001"
+spdx = "LGPL-2.1-or-later"
+dependencies = []
 connection = "external_process"
-notes = "Licence and pin checked in F5."
+notes = "Checked from GitHub release 1.2.2 and COPYING LGPL-2.1-or-later. External process only; SDK does not ship the library."
 
 [[donors]]
 id = "fluidsynth"
 name = "FluidSynth"
 category = "audio"
 phase = "F5"
-status = "planned"
+status = "verified"
+version = "2.6.4"
+commit = "38a823746e55b19aa703efaecd5933e214bc2d6f"
+spdx = "LGPL-2.1-or-later"
+dependencies = []
 connection = "external_process"
-notes = "Licence and pin checked in F5."
+notes = "Checked from GitHub release v2.6.4 and LICENSE LGPL-2.1-or-later. SoundFont files stay outside this SDK."
 
 [[donors]]
 id = "portaudio"
 name = "PortAudio"
 category = "audio"
 phase = "F5"
-status = "planned"
+status = "verified"
+version = "19.7.0"
+commit = "147dd722548358763a8b649b3e4b41dfffbcfbb6"
+spdx = "MIT"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F5."
+notes = "Checked from GitHub release v19.7.0 and LICENSE.txt MIT. SDK never opens an audio device."
 
 [[donors]]
 id = "libsamplerate"
 name = "libsamplerate"
 category = "audio"
 phase = "F5"
-status = "planned"
+status = "verified"
+version = "0.2.2"
+commit = "c96f5e3de9c4488f4e6c97f59f5245f22fda22f7"
+spdx = "BSD-2-Clause"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F5."
+notes = "Checked from GitHub release 0.2.2, COPYING BSD-2-Clause and docs/license.md. Pre-0.1.9 dual licence does not apply to this pin."
+
 
 [[donors]]
 id = "libcamera"

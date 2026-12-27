@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+[package]
+name = "cfa4-sdk-audio"
+description = "CFA4 Audio SDK: PCM buffers, DSP, synthesis and adapter contracts"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+cfa4-sdk-core = { path = "../cfa4-sdk-core" }
+
+[lints]
+workspace = true

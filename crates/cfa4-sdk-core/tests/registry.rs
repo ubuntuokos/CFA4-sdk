@@ -32,7 +32,11 @@ fn f1_registry_toml_loads_locally() {
                     assert!(donor.spdx.is_some());
                 }
             }
-        } else if donor.phase == "F4" || donor.phase == "F5" || donor.phase == "F6" {
+        } else if donor.phase == "F4"
+            || donor.phase == "F5"
+            || donor.phase == "F6"
+            || donor.phase == "F7"
+        {
             assert_eq!(donor.status, cfa4_sdk_core::DonorStatus::Verified);
             assert!(donor.version.is_some());
             assert!(donor.commit.is_some());

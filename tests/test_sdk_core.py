@@ -123,7 +123,7 @@ class RegistryApi(unittest.TestCase):
                     self.assertTrue(donor.version)
                     self.assertTrue(donor.commit)
                     self.assertTrue(donor.spdx)
-            elif donor.phase in {"F4", "F5"}:
+            elif donor.phase in {"F4", "F5", "F6"}:
                 self.assertEqual(donor.status, "verified")
                 self.assertTrue(donor.version)
                 self.assertTrue(donor.commit)

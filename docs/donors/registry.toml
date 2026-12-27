@@ -1,0 +1,466 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# CFA4 SDK local donor registry, version 1.
+# F1 records planned donors only. Version, commit and SPDX are filled in the
+# donor's own phase after they are checked from a reliable source. This file
+# never triggers a download.
+
+registry_version = 1
+
+[[donors]]
+id = "gstreamer"
+name = "GStreamer"
+category = "media"
+phase = "F2"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F2; SDK stores the adapter contract only."
+
+[[donors]]
+id = "ffmpeg"
+name = "FFmpeg"
+category = "media"
+phase = "F2"
+status = "planned"
+connection = "external_process"
+notes = "Licence and pin checked in F2; donor code stays outside this repository."
+
+[[donors]]
+id = "mlt"
+name = "MLT"
+category = "media"
+phase = "F2"
+status = "planned"
+connection = "external_process"
+notes = "Licence and pin checked in F2; donor code stays outside this repository."
+
+[[donors]]
+id = "opentimelineio"
+name = "OpenTimelineIO"
+category = "media"
+phase = "F2"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F2."
+
+[[donors]]
+id = "onnxruntime"
+name = "ONNX Runtime"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "optional_runtime"
+notes = "Licence and pin checked in F3; no automatic runtime enablement."
+
+[[donors]]
+id = "llamacpp"
+name = "llama.cpp"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "external_process"
+notes = "Existing manifest v8 and protocol v5 stream stay unchanged."
+
+[[donors]]
+id = "cuda"
+name = "CUDA"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "optional_runtime"
+notes = "Closed vendor runtime; adapter interface only, CPU fallback required."
+
+[[donors]]
+id = "rocm-hip"
+name = "ROCm/HIP"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "optional_runtime"
+notes = "AMD GPU path with a CPU fallback."
+
+[[donors]]
+id = "migraphx"
+name = "MIGraphX"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "optional_runtime"
+notes = "Licence and pin checked in F3."
+
+[[donors]]
+id = "openvino"
+name = "OpenVINO"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "optional_runtime"
+notes = "Intel/CPU path; licence and pin checked in F3."
+
+[[donors]]
+id = "tensorrt"
+name = "TensorRT"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "optional_runtime"
+notes = "Closed vendor runtime; adapter interface only."
+
+[[donors]]
+id = "tensorrt-llm"
+name = "TensorRT-LLM"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "optional_runtime"
+notes = "Licence and pin checked in F3."
+
+[[donors]]
+id = "deepstream"
+name = "DeepStream"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "external_process"
+notes = "Closed vendor runtime; adapter interface only."
+
+[[donors]]
+id = "cuvs"
+name = "cuVS"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "optional_runtime"
+notes = "Licence and pin checked in F3."
+
+[[donors]]
+id = "nvimagecodec"
+name = "nvImageCodec"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "optional_runtime"
+notes = "Licence and pin checked in F3."
+
+[[donors]]
+id = "nvidia-optical-flow"
+name = "NVIDIA Optical Flow SDK"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "optional_runtime"
+notes = "Closed vendor runtime; adapter interface only."
+
+[[donors]]
+id = "vulkan-compute"
+name = "Vulkan Compute"
+category = "ai-gpu"
+phase = "F3"
+status = "planned"
+connection = "adapter"
+notes = "Vendor-neutral GPU compute path."
+
+[[donors]]
+id = "opencv"
+name = "OpenCV"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "kornia"
+name = "Kornia"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "colmap"
+name = "COLMAP"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "external_process"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "open3d"
+name = "Open3D"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "openusd"
+name = "OpenUSD"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "openimageio"
+name = "OpenImageIO"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "openexr"
+name = "OpenEXR"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "opencolorio"
+name = "OpenColorIO"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "materialx"
+name = "MaterialX"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "alembic"
+name = "Alembic"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "openimagedenoise"
+name = "OpenImageDenoise"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "embree"
+name = "Embree"
+category = "vision-3d"
+phase = "F4"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F4."
+
+[[donors]]
+id = "pipewire"
+name = "PipeWire"
+category = "audio"
+phase = "F5"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F5."
+
+[[donors]]
+id = "juce"
+name = "JUCE"
+category = "audio"
+phase = "F5"
+status = "planned"
+connection = "external_process"
+notes = "Donor code stays outside this repository; licence checked in F5."
+
+[[donors]]
+id = "rnnoise"
+name = "RNNoise"
+category = "audio"
+phase = "F5"
+status = "planned"
+connection = "adapter"
+notes = "Model files are not distributed by CFA4."
+
+[[donors]]
+id = "rubberband"
+name = "Rubber Band"
+category = "audio"
+phase = "F5"
+status = "planned"
+connection = "external_process"
+notes = "Donor code stays outside this repository; licence checked in F5."
+
+[[donors]]
+id = "libsndfile"
+name = "libsndfile"
+category = "audio"
+phase = "F5"
+status = "planned"
+connection = "external_process"
+notes = "Licence and pin checked in F5."
+
+[[donors]]
+id = "fluidsynth"
+name = "FluidSynth"
+category = "audio"
+phase = "F5"
+status = "planned"
+connection = "external_process"
+notes = "Licence and pin checked in F5."
+
+[[donors]]
+id = "portaudio"
+name = "PortAudio"
+category = "audio"
+phase = "F5"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F5."
+
+[[donors]]
+id = "libsamplerate"
+name = "libsamplerate"
+category = "audio"
+phase = "F5"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F5."
+
+[[donors]]
+id = "libcamera"
+name = "libcamera"
+category = "device"
+phase = "F6"
+status = "planned"
+connection = "external_process"
+notes = "Licence and pin checked in F6."
+
+[[donors]]
+id = "libgphoto2"
+name = "libgphoto2"
+category = "device"
+phase = "F6"
+status = "planned"
+connection = "external_process"
+notes = "Licence and pin checked in F6."
+
+[[donors]]
+id = "v4l2"
+name = "V4L2"
+category = "device"
+phase = "F6"
+status = "planned"
+connection = "adapter"
+notes = "Linux kernel UAPI; checked in F6."
+
+[[donors]]
+id = "genicam"
+name = "GenICam"
+category = "device"
+phase = "F6"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F6."
+
+[[donors]]
+id = "libusb"
+name = "libusb"
+category = "device"
+phase = "F6"
+status = "planned"
+connection = "external_process"
+notes = "Licence and pin checked in F6."
+
+[[donors]]
+id = "hidapi"
+name = "HIDAPI"
+category = "device"
+phase = "F6"
+status = "planned"
+connection = "adapter"
+notes = "Only a permissive licence branch may be used; checked in F6."
+
+[[donors]]
+id = "midi"
+name = "MIDI"
+category = "device"
+phase = "F6"
+status = "planned"
+connection = "adapter"
+notes = "Protocol adapter; checked in F6."
+
+[[donors]]
+id = "osc"
+name = "OSC"
+category = "device"
+phase = "F6"
+status = "planned"
+connection = "adapter"
+notes = "Protocol adapter with network limits; checked in F6."
+
+[[donors]]
+id = "ptp"
+name = "PTP"
+category = "device"
+phase = "F6"
+status = "planned"
+connection = "adapter"
+notes = "Protocol adapter; checked in F6."
+
+[[donors]]
+id = "wasmtime"
+name = "Wasmtime"
+category = "extension"
+phase = "F7"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F7."
+
+[[donors]]
+id = "grpc"
+name = "gRPC"
+category = "extension"
+phase = "F7"
+status = "planned"
+connection = "adapter"
+notes = "Python base package stays dependency-free."
+
+[[donors]]
+id = "protobuf"
+name = "Protocol Buffers"
+category = "extension"
+phase = "F7"
+status = "planned"
+connection = "adapter"
+notes = "Licence and pin checked in F7."
+
+[[donors]]
+id = "lua"
+name = "Lua"
+category = "extension"
+phase = "F7"
+status = "planned"
+connection = "adapter"
+notes = "Sandboxed adapter; checked in F7."
+
+[[donors]]
+id = "opentelemetry"
+name = "OpenTelemetry"
+category = "extension"
+phase = "F7"
+status = "planned"
+connection = "optional_runtime"
+notes = "Local or opt-in export only; checked in F7."

@@ -13,5 +13,8 @@ license = "MIT OR Apache-2.0"
 dependencies = []
 classifiers = ["Operating System :: POSIX :: Linux"]
 
+[tool.setuptools.packages.find]
+where = ["src"]
+
 [tool.setuptools.package-data]
 cfa4_ai = ["protocol.schema.json"]

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ubuntuokos/CFA4-sdk/schemas/donor-record.schema.json",
+  "title": "CFA4 SDK donor record",
+  "description": "Licence and provenance metadata for one external donor. Planned records must not invent version, commit or SPDX; verified records fill those fields after the donor phase checks them. Donor source never enters this repository.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "category", "phase", "status", "connection"],
+  "properties": {
+    "id": { "$ref": "#/$defs/slug" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "phase": { "type": "string", "pattern": "^F[1-9]$" },
+    "status": { "enum": ["planned", "verified"] },
+    "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "commit": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "spdx": { "type": "string", "minLength": 1, "maxLength": 128 },
+    "dependencies": {
+      "type": "array",
+      "maxItems": 64,
+      "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+    },
+    "connection": { "enum": ["adapter", "external_process", "optional_runtime"] },
+    "notes": { "type": "string", "maxLength": 512 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "status": { "const": "planned" } } },
+      "then": {
+        "properties": {
+          "version": false,
+          "commit": false,
+          "spdx": false
+        }
+      }
+    },
+    {
+      "if": { "properties": { "status": { "const": "verified" } } },
+      "then": { "required": ["version", "commit", "spdx"] }
+    }
+  ],
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" }
+  }
+}

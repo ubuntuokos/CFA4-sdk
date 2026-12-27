@@ -35,6 +35,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cfa4-sdk-device"
+version = "0.2.0"
+dependencies = [
+ "cfa4-sdk-core",
+]
+
+[[package]]
 name = "cfa4-sdk-media"
 version = "0.2.0"
 dependencies = [

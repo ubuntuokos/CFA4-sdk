@@ -18,10 +18,10 @@ REGISTRY = ROOT / "docs" / "donors" / "registry.toml"
 DONOR_SCHEMA = ROOT / "schemas" / "donor-record.schema.json"
 REGISTRY_SCHEMA = ROOT / "schemas" / "sdk-registry.schema.json"
 
+# Full licence names must not be copied into this MIT OR Apache-2.0 tree.
 FORBIDDEN_SDK_LICENCE_MARKERS = (
-    "GNU General Public License",
-    "GNU Affero General Public License",
-    "GNU Lesser General Public License",
+    "General Public License",
+    "Affero General Public License",
 )
 
 

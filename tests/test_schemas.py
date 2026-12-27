@@ -541,5 +541,33 @@ class HostSchema(unittest.TestCase):
                 self.assertFalse(self.validator.is_valid(report))
 
 
+class SdkRegistrySchema(unittest.TestCase):
+    def test_schemas_are_valid(self):
+        for name in ("donor-record.schema.json", "sdk-registry.schema.json"):
+            schema = json.loads((SCHEMAS / name).read_text(encoding="utf-8"))
+            Draft202012Validator.check_schema(schema)
+
+    def test_f1_registry_matches_schema(self):
+        schema = json.loads(
+            (SCHEMAS / "sdk-registry.schema.json").read_text(encoding="utf-8")
+        )
+        validator = Draft202012Validator(schema)
+        document = tomllib.loads(
+            (ROOT / "docs" / "donors" / "registry.toml").read_text(encoding="utf-8")
+        )
+        errors = [error.message for error in validator.iter_errors(document)]
+        self.assertEqual(errors, [])
+        donor_schema = json.loads(
+            (SCHEMAS / "donor-record.schema.json").read_text(encoding="utf-8")
+        )
+        donor_validator = Draft202012Validator(donor_schema)
+        for donor in document.get("donors", []):
+            with self.subTest(donor=donor.get("id")):
+                self.assertEqual(
+                    [error.message for error in donor_validator.iter_errors(donor)],
+                    [],
+                )
+
+
 if __name__ == "__main__":
     unittest.main()

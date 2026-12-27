@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ubuntuokos/CFA4-sdk/schemas/sdk-registry.schema.json",
+  "title": "CFA4 SDK local registry",
+  "description": "Local registry of adapters, capabilities and donor metadata. Version 1. Loading never uses the network.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["registry_version"],
+  "properties": {
+    "registry_version": { "const": 1 },
+    "adapters": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": { "$ref": "#/$defs/adapter" }
+    },
+    "capabilities": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": { "$ref": "#/$defs/capability" }
+    },
+    "donors": {
+      "type": "array",
+      "maxItems": 1024,
+      "items": { "$ref": "#/$defs/donor" }
+    }
+  },
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "donor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "category", "phase", "status", "connection"],
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "phase": { "type": "string", "pattern": "^F[1-9]$" },
+        "status": { "enum": ["planned", "verified"] },
+        "version": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "commit": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "spdx": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dependencies": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "connection": { "enum": ["adapter", "external_process", "optional_runtime"] },
+        "notes": { "type": "string", "maxLength": 512 }
+      },
+      "allOf": [
+        {
+          "if": { "properties": { "status": { "const": "planned" } } },
+          "then": { "properties": { "version": false, "commit": false, "spdx": false } }
+        },
+        {
+          "if": { "properties": { "status": { "const": "verified" } } },
+          "then": { "required": ["version", "commit", "spdx"] }
+        }
+      ]
+    },
+    "adapter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "capability_id"],
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "capability_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "donor_id": { "$ref": "#/$defs/slug" }
+      }
+    },
+    "port": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "kind"],
+      "properties": {
+        "name": { "$ref": "#/$defs/slug" },
+        "kind": { "type": "string", "minLength": 1, "maxLength": 32 }
+      }
+    },
+    "path": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "provider", "precision"],
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "provider": {
+          "enum": ["cpu", "cuda", "rocm", "openvino", "migraphx", "tensorrt", "vulkan"]
+        },
+        "precision": { "enum": ["fp32", "fp16", "bf16", "fp8", "int8", "int4"] },
+        "reference": { "type": "boolean" },
+        "cpu_fallback": { "type": "boolean" }
+      }
+    },
+    "capability": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "family", "name"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[A-Z]{2}-[0-9]{3}$" },
+        "family": { "type": "string", "minLength": 2, "maxLength": 8 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "inputs": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/port" }
+        },
+        "outputs": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "$ref": "#/$defs/port" }
+        },
+        "paths": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/path" }
+        },
+        "features": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "type": "string", "minLength": 1, "maxLength": 32 }
+        }
+      }
+    }
+  }
+}

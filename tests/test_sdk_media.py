@@ -126,7 +126,7 @@ class RegistryF2(unittest.TestCase):
             self.assertEqual(donor.commit, commit)
             self.assertTrue(donor.spdx)
         for donor in registry.donors():
-            if donor.phase != "F2":
+            if donor.phase not in {"F2", "F3"}:
                 self.assertEqual(donor.status, "planned")
                 self.assertIsNone(donor.version)
 

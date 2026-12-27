@@ -123,6 +123,11 @@ class RegistryApi(unittest.TestCase):
                     self.assertTrue(donor.version)
                     self.assertTrue(donor.commit)
                     self.assertTrue(donor.spdx)
+            elif donor.phase == "F4":
+                self.assertEqual(donor.status, "verified")
+                self.assertTrue(donor.version)
+                self.assertTrue(donor.commit)
+                self.assertTrue(donor.spdx)
             else:
                 self.assertEqual(donor.status, "planned")
                 self.assertIsNone(donor.version)

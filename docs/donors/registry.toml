@@ -216,108 +216,157 @@ id = "opencv"
 name = "OpenCV"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "5.1.0"
+commit = "e4f78fbcf1a773fbed69e14500e8b734963eb585"
+spdx = "Apache-2.0"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release 5.1.0 and LICENSE Apache-2.0. Optional nonfree modules stay outside this SDK."
 
 [[donors]]
 id = "kornia"
 name = "Kornia"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "0.9.2"
+commit = "0de67ad8f09aa3146ff2fcae57c5ff2970f774bd"
+spdx = "Apache-2.0"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release v0.9.2 and LICENSE Apache-2.0. Python donor stays behind the adapter boundary."
 
 [[donors]]
 id = "colmap"
 name = "COLMAP"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "4.2.1"
+commit = "bd1fcf654d2dd8fefa1466999c190a246f83f4b9"
+spdx = "BSD-3-Clause"
+dependencies = []
 connection = "external_process"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub tag 4.2.1 and COPYING.txt BSD-3-Clause. Dataset tags are not the software pin. External process only."
 
 [[donors]]
 id = "open3d"
 name = "Open3D"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "0.20.0"
+commit = "b6c5e196384ad71e75b6e6f9c5da22d046221f1d"
+spdx = "MIT"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release v0.20.0 and LICENSE MIT. Adapter contract only; SDK does not load the library."
 
 [[donors]]
 id = "openusd"
 name = "OpenUSD"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "26.11.1"
+commit = "96c1989167d2aaab5bd34627f32a321a6b79866b"
+spdx = "LicenseRef-TOST-1.0"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release v26.11.1 and LICENSE.txt Tomorrow Open Source Technology License 1.0."
 
 [[donors]]
 id = "openimageio"
 name = "OpenImageIO"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "3.2.3.0"
+commit = "3b65ccf4fcc1290e0c7d4088a1999491f2408fa5"
+spdx = "Apache-2.0"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release v3.2.3.0 and LICENSE.md Apache-2.0. Adapter contract only."
 
 [[donors]]
 id = "openexr"
 name = "OpenEXR"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "3.5.5"
+commit = "486e238dd28ba6fed22528005b05f9f15bef0cc0"
+spdx = "BSD-3-Clause"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release v3.5.5 and LICENSE.md BSD-3-Clause. Adapter contract only."
 
 [[donors]]
 id = "opencolorio"
 name = "OpenColorIO"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "2.6.0"
+commit = "10a43ec1df03d072ca9a9e2fb3f26e454b0900d8"
+spdx = "BSD-3-Clause"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release v2.6.0 and LICENSE BSD-3-Clause. SDK never loads an OCIO config."
 
 [[donors]]
 id = "materialx"
 name = "MaterialX"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "1.39.6"
+commit = "670d0928feb760bdc7c52f86690aa0837afe35cd"
+spdx = "Apache-2.0"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release v1.39.6 and LICENSE Apache-2.0. Adapter contract only."
 
 [[donors]]
 id = "alembic"
 name = "Alembic"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "1.8.13"
+commit = "2bcc4e59d5ca66c41badad7713786c79dc030d4e"
+spdx = "BSD-3-Clause"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release 1.8.13 and LICENSE.txt BSD-3-Clause. Adapter contract only."
 
 [[donors]]
 id = "openimagedenoise"
 name = "OpenImageDenoise"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "2.5.1"
+commit = "6602ee2ca38a1a2a02135beed8f6e68eed630180"
+spdx = "Apache-2.0"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release v2.5.1 and LICENSE.txt Apache-2.0. CPU path is the F4 reference; GPU stays unclaimed."
 
 [[donors]]
 id = "embree"
 name = "Embree"
 category = "vision-3d"
 phase = "F4"
-status = "planned"
+status = "verified"
+version = "4.5.0"
+commit = "3b7e4ee746ce8ed25b206fb2f4d2709e9f8109ce"
+spdx = "Apache-2.0"
+dependencies = []
 connection = "adapter"
-notes = "Licence and pin checked in F4."
+notes = "Checked from GitHub release v4.5.0 and LICENSE.txt Apache-2.0. CPU x86_64 path; SDK uses its own CPU intersect."
+
 
 [[donors]]
 id = "pipewire"

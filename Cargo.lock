@@ -37,6 +37,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cfa4-sdk-vision3d"
+version = "0.2.0"
+dependencies = [
+ "cfa4-sdk-core",
+]
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"

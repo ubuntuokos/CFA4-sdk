@@ -138,7 +138,7 @@ the real engine and the export queue against fake tools.
 
 ## In the package (phase 5)
 
-Only the `.deb` carries DCP-o-matic (plan D9); the tarball, the AppImage and the Flatpak do not, and there
+Only the `.deb` carries DCP-o-matic (plan D9); the tarball does not, and there
 `dcpomatic.status` says it is not available. The `.deb` holds it in `/usr/lib/cfa4/dcpomatic/`:
 
 | Path | What |

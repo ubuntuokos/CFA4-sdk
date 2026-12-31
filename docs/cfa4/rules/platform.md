@@ -49,7 +49,7 @@ attribution and original copyright/licence requirements remain in force.
     still need a per-file header check before anything is reused.
   - NEVER reuse GPL-2.0-only (e.g. HandBrake), AGPL, unlicensed or proprietary code (Adobe,
     DaVinci Resolve) in CFA4's own code. Reimplement the capability or call the program as an external process.
-  - **AGPL-3.0 as an optional worker** (owner decision 2026-11-22):
+  - **AGPL-3.0 as an optional worker** (owner decision, 2026-11-22):
     AGPL-3.0 code and models (e.g. Ultralytics YOLO) may run as a separately downloaded, optional
     worker in its own sandboxed process, like non-commercial workers (CFA4-AI_modules ADR 0008 §8).
     Never in the CFA4 process, never copied or ported into CFA4's code, and never a default.
@@ -59,7 +59,7 @@ attribution and original copyright/licence requirements remain in force.
   - Dependencies must use GPL-3.0-compatible licences and pass `cargo deny check licenses`
     (`deny.toml`); GPL-2.0-only and AGPL dependencies are not allowed in CFA4's own crates
     (an AGPL worker is a separate program, not a dependency).
-  - **No paid or commercial part** (owner decision 2026-11-08): never add paid extras or editions, licence keys, trials, usage or resolution limits,
+  - **No paid or commercial part** (owner decision, 2026-11-08): never add paid extras or editions, licence keys, trials, usage or resolution limits,
     watermarks or paid support tiers, in the core, AI workers, packages or plans. CFA4 is supported
     only by voluntary donations, which unlock nothing. No proprietary (non-GPL) code extras,
     in-process or separate, and no proprietary plug-ins (docs/licensing.md §4).
@@ -140,17 +140,15 @@ attribution and original copyright/licence requirements remain in force.
   every CFA4 part (the Qt GUI, engine command and menu labels, credits, live graphics and the live
   studio, and every part still to come) goes in the top-level `i18n/` directory, one catalog per
   language in the shared TSV format, with its `.attribution` sidecar where one is needed. No part
-  keeps its own translation directory, and no frontend's source tree (`crates/ui-egui`, which is
-  being retired) owns them. `crates/ui-egui/src/i18n/` holds only
-  the loader code, and `python/cfa4_qt/i18n.py` reads `i18n/`; add new or changed strings only to
+  keeps its own translation directory, and no frontend's source tree owns them.
+  `python/cfa4_qt/i18n.py` reads `i18n/`; add new or changed strings only to
   `i18n/<code>.tsv` and create no catalog directory anywhere else.
 - **GPU/accelerator vendor neutrality:** features must not depend on one GPU vendor. NVIDIA paths
   (NVDEC/NVENC, CUDA) are allowed only next to an AMD/Intel path (VA-API, Vulkan, NPU where
   available) or the CPU fallback.
 - **Qt 6 GUI** (`python/cfa4_qt/`, [docs/qt-gui.md](../../docs/qt-gui.md)) is the CFA4 editor frontend;
-  every new UI feature goes there. The migration is not complete: the egui editor stays, frozen (bug
-  and security fixes only), until the Qt 6 GUI does point by point everything it does
-  ([docs/qt-parity.md](../../docs/qt-parity.md)) and the owner approves its removal.
+  every new UI feature goes there. The egui editor was removed (CFA4-QT6-FINISH-001 Q5, owner decision
+  2026-12-24); the point-by-point comparison is archived in [docs/qt-parity.md](../../docs/qt-parity.md).
 - Primary setup reference: [docs/development/linux.md](../../docs/development/linux.md).
 
 # CFA4 — rules for agents and contributors

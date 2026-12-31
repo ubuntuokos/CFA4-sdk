@@ -21,7 +21,7 @@ the AI models named in `Co-Authored-By` trailers. This page records the decision
 
 ## In CFA4
 
-- The About window is in `crates/ui-egui/src/panels/dialogs.rs` (Help ▸ About CFA4, `app.about`); automation ids `about.tab.*` and `about.credits.*`.
+- The About window is in `python/cfa4_qt/panels/about.py` (Help ▸ About CFA4, `app.about`); automation ids `about.tab.*` and `about.credits.*`.
 
 ## Credit yourself
 

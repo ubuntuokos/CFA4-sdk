@@ -7,7 +7,7 @@ The Settings window of the Qt 6 editor, `cfa4-qt` (`python/cfa4_qt/panels/settin
 the experimental Qt shell (`cfa4-qt-shell`); its Settings window was removed in CFA4-SETTINGS-HW-003 D,
 so the editor is the only one ([plans/CFA4-SETTINGS-HW-002.md](plans/CFA4-SETTINGS-HW-002.md)). It merges the CFA3 Control Center layout, the FA3 SystemSettingsPage draft and the
 current CFA4 preferences. New settings UI is Qt 6 / PySide6 only
-([ADR F8](adr/ADR-F8-QT6-RUST-ENGINE-2026-10-23.md)); the egui window is not extended.
+([ADR F8](adr/ADR-F8-QT6-RUST-ENGINE-2026-10-23.md)); the egui editor was removed on 2026-12-24, so the Qt 6 editor is the only UI.
 
 Full menu plan (all groups, Kdenlive / OpenShot mapping, codec settings, AI, publishing and
 providers, open questions): [plans/CFA4-SETTINGS-MENU-001.md](plans/CFA4-SETTINGS-MENU-001.md).
@@ -123,7 +123,7 @@ its database, auto-save, the open project's folder, from `mediaCache.info`, `fil
 `project.inspect` and `mediaCache.databaseLocation`; a warning below 10 GB or 5 % free, whichever
 is more, and when a CFA4 location is read-only), Settings (a link to Media Cache) and Diagnostics.
 The Overview gets a row for each. Their Settings tabs carry two Qt-only preferences (engine keys
-without a category of their own, so the egui window does not list them):
+without a category of their own):
 `displays.fullscreenPlayback` (`auto` or a display's system name; the editor's Full screen goes to
 that display, and one that is not connected counts as Auto) and `storage.lowSpaceGb` (the warning
 threshold in GB, 0 = the automatic 10 GB / 5 %).
@@ -154,7 +154,7 @@ Notify (the default: the editor's status bar says so with an **Open** button, `s
 Open the Media Browser (on the card's root). The editor's `CardWatcher` watches the same removable
 places (or their parent until the first mount creates them), reads them again 1.5 s after a change
 and announces each new card once; the cards present at start are not announced. Like `displays` and
-`storage`, the engine keeps `cameras` without a schema category, so egui shows no field for it.
+`storage`, the engine keeps `cameras` without a schema category.
 
 ## Drawing Tablets, MIDI & Control Devices (CFA4-SETTINGS-HW-005 R2, R3)
 
@@ -186,7 +186,7 @@ measures 3 s of peak and RMS level on an input; it changes nothing on the system
 editor plays.
 
 The Settings tab leaves out the fields that have no effect in the Qt editor (`deviceClass`,
-`bufferSize`, `sampleRate`, `forceDocumentRate`; they stay in the schema for the egui window) and says
+`bufferSize`, `sampleRate`, `forceDocumentRate`; they stay in the schema) and says
 instead that playback runs at the sample rate of the media and the buffer follows the sound server.
 `defaultInput` is what Voice-Over records from when its own source is the default (a device that is
 not connected falls back to the system default and says so). `mapLeft` / `mapRight` take effect on an

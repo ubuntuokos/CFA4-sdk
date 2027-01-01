@@ -1,10 +1,10 @@
 # Monitor view options
 
 The View menu and each monitor's wrench menu set how the Source and Program monitors show their
-picture. It is all UI state (`MonitorView` in `crates/ui-egui/src/state.rs`, serde): agents read
+picture. It is all UI state (`MonitorView`, serde): agents read
 it with `ui.inspect` (`ui.program`, `ui.source`) and set it with `ui.set {"program": {…}}`, or run
 the `view.*` UI commands. Commands act on `params.monitor` (`"program"` / `"source"`), else on the
-focused monitor (Program by default). Code: `crates/ui-egui/src/panels/monitor_view.rs`.
+focused monitor (Program by default). Code: `python/cfa4_qt/panels/monitor_view.py`.
 
 | Command | Menu | Effect |
 |---|---|---|
@@ -55,7 +55,7 @@ Commands: `source.playback.play`, `source.playback.stop`, `source.playback.toggl
 available through the UI command registry, CLI bridge and MCP. `playback.toggle`,
 `playback.forward`, `playback.reverse`, `playback.slowForward` and `playback.slowReverse` also
 accept `monitor: "source"|"program"` to override focus. `ui.inspect.sourcePlayback` reports playing,
-audioClock and playhead. Test: `cargo test --release -p cfa4-ui-egui --test source_playback_ui`.
+audioClock and playhead. Test: the Qt monitor source-playback tests.
 
 ## Drag a marked Source range to the timeline
 
@@ -76,7 +76,7 @@ Automation ids: `source.drag.video`, `source.drag.audio`, `source.drag.both`, `s
 and `source.waveform`. Placement dispatches `timeline.place` with `sourceIn`, `duration`, `video`
 and `audio`; the stream flags default to true for existing callers. Engine tests cover range
 bounds, stream choices, linked placement, invalid parameters and undo/redo. UI tests exercise
-actual drags: `cargo test --release -p cfa4-ui-egui --test source_drag_ui`.
+actual drags in the Qt monitor source-drag tests.
 
 Ctrl+Shift+X clears In/Out on the focused Source clip, including split
 points, and restores the implicit full span. It is undoable and leaves Program marks unchanged.

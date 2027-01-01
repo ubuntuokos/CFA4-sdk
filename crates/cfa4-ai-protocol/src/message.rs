@@ -73,11 +73,13 @@ impl Message {
     }
 }
 
-/// Execution device: the CPU, or an index into the GPUs the host made
-/// visible to the worker (0..=63). Serialized as `"cpu"` or an integer.
+/// Execution device: the CPU, the NPU the host made visible to the worker
+/// (protocol 6), or an index into the GPUs it made visible (0..=63).
+/// Serialized as `"cpu"`, `"npu"` or an integer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Device {
     Cpu,
+    Npu,
     Gpu(u8),
 }
 
@@ -88,6 +90,7 @@ impl Serialize for Device {
     fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         match self {
             Self::Cpu => serializer.serialize_str("cpu"),
+            Self::Npu => serializer.serialize_str("npu"),
             Self::Gpu(index) => serializer.serialize_u8(*index),
         }
     }
@@ -101,14 +104,14 @@ impl<'de> Deserialize<'de> for Device {
             type Value = Device;
 
             fn expecting(&self, f: &mut fmt::Formatter) -> fmt::Result {
-                write!(f, "\"cpu\" or a GPU index 0..={MAX_GPU_INDEX}")
+                write!(f, "\"cpu\", \"npu\" or a GPU index 0..={MAX_GPU_INDEX}")
             }
 
             fn visit_str<E: de::Error>(self, v: &str) -> Result<Device, E> {
-                if v == "cpu" {
-                    Ok(Device::Cpu)
-                } else {
-                    Err(E::invalid_value(de::Unexpected::Str(v), &self))
+                match v {
+                    "cpu" => Ok(Device::Cpu),
+                    "npu" => Ok(Device::Npu),
+                    _ => Err(E::invalid_value(de::Unexpected::Str(v), &self)),
                 }
             }
 

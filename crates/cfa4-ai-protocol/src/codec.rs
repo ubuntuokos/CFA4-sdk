@@ -212,10 +212,12 @@ mod tests {
         let parse = |s: &str| serde_json::from_str::<Device>(s);
         assert_eq!(parse("\"cpu\"").unwrap(), Device::Cpu);
         assert_eq!(parse("63").unwrap(), Device::Gpu(63));
+        assert_eq!(parse("\"npu\"").unwrap(), Device::Npu);
         for bad in ["64", "-1", "\"gpu\"", "1.5", "null"] {
             assert!(parse(bad).is_err(), "{bad} accepted");
         }
         assert_eq!(serde_json::to_string(&Device::Gpu(2)).unwrap(), "2");
         assert_eq!(serde_json::to_string(&Device::Cpu).unwrap(), "\"cpu\"");
+        assert_eq!(serde_json::to_string(&Device::Npu).unwrap(), "\"npu\"");
     }
 }

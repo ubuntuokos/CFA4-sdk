@@ -100,6 +100,18 @@ class ManifestSchema(unittest.TestCase):
         broken["manifest_version"] = 4
         self.assert_invalid(broken, "unknown manifest version")
 
+        npu = dict(self.manifests())[EXAMPLES / "manifests" / "ocr-npu-openvino.toml"]
+        for why, change in [
+            ("npu path before version 9", lambda m: m.update(manifest_version=8)),
+            ("npu path with vram", lambda m: m["paths"][1].update(vram_mb={"any": 0})),
+            ("npu path on another provider", lambda m: m["paths"][1].update(provider="cuda")),
+            ("unknown path device", lambda m: m["paths"][1].update(device="tpu")),
+            ("path without device and vram", lambda m: m["paths"][1].pop("device")),
+        ]:
+            broken = copy.deepcopy(npu)
+            change(broken)
+            self.assert_invalid(broken, why)
+
         # Version 1 keeps its original rules.
         for why, key, value in [
             ("languages in v1", "languages", ["hu"]),

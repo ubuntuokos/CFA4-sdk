@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT OR Apache-2.0
+# Manifest version 9: a path on an NPU (OpenVINO). It has no vram_mb. Placeholder values: the model,
+# URL, revision, hashes and measurements are not real.
+manifest_version = 9
+
+[capability]
+id      = "AI-091"
+impl    = "ocr-openvino"
+version = "0.1.0"
+family  = "M4"
+name    = "Szövegfelismerés NPU-n"
+shape   = "frame->json"
+scope   = "frame"
+
+[runtime]
+kind      = "onnx"
+providers = ["openvino", "cpu"]
+precision = ["fp16", "fp32"]
+protocol  = 6
+
+[io]
+inputs  = [{ name = "src", type = "frame", color = "rec709", format = "rgb8" }]
+outputs = [{ name = "out", type = "json" }]
+max_resolution = [2048, 1080]
+tiling = false
+
+[resources]
+vram_mb = { "any@fp32" = 1000 }
+load_ms = 1200
+
+[tiers]
+final = { scale = 1.0 }
+
+[behavior]
+deterministic = true
+seedable      = false
+cancellable   = "chunk"
+checkpoint    = false
+
+[[weights]]
+file      = "ocr/model.onnx"
+url       = "https://example.invalid/ocr/model.onnx"
+revision  = "0000000000000000000000000000000000000000"
+format    = "onnx"
+variant   = "fp32"
+sha256    = "0000000000000000000000000000000000000000000000000000000000000000"
+size_mb   = 20
+precision = "fp32"
+
+[license]
+notes = "Example only: unknown weights and dataset licences do not block."
+code         = { spdx = "MIT OR Apache-2.0", commercial = "yes" }
+dependencies = { spdx = "Apache-2.0", commercial = "yes" }
+weights      = { spdx = "NOASSERTION", commercial = "unknown" }
+dataset      = { spdx = "NOASSERTION", commercial = "unknown" }
+
+[[paths]]
+id        = "cpu-fp32"
+reference = true
+provider  = "cpu"
+precision = "fp32"
+vram_mb   = { "any" = 0 }
+validated = { device = "example", date = "2027-01-01", profile = "minimum", golden = { set = "ocr-golden", cases = 1 } }
+
+[[paths]]
+id        = "npu-fp16"
+provider  = "openvino"
+device    = "npu"
+precision = "fp16"
+tolerance = { metric = "max_abs", value = 0.01, automatic = false }
+validated = { device = "example", date = "2027-01-01", profile = "minimum", golden = { set = "ocr-golden", cases = 1, worst = 0.005 } }

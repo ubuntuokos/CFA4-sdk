@@ -79,8 +79,7 @@ CFA4_FONTS_DIR="$PWD/../extra-fonts" cargo run --release -p cfa4
 Use an absolute path: `build.rs` runs in `crates/text`, so a relative `CFA4_FONTS_DIR` would
 resolve from there. `crates/text/build.rs` reads `fonts/manifest.txt` in that directory and embeds the fonts as
 `cfa4_text::fonts::CFA4_FONTS`. The Japanese ones become the last fallback of every UI font family
-(`crates/ui-egui/src/theme.rs`, BIZ UDPGothic first) and fallback faces in the text engine (Gothic
-for sans text, Mincho for serif text). Without `CFA4_FONTS_DIR`, `CFA4_FONTS` is empty and
+and fallback faces in the text engine (Gothic for sans text, Mincho for serif text). Without `CFA4_FONTS_DIR`, `CFA4_FONTS` is empty and
 CFA4 uses its bundled and system fonts. A `CFA4_FONTS_DIR` that is not a checkout is a build
 warning, or an error with `CFA4_FONTS_REQUIRED=1` (release builds set both). Tests on these fonts'
 glyphs skip when it is empty; when you touch fonts, run the gates both with and without it.
@@ -93,13 +92,11 @@ once and reuse it across theme changes. No system font files are bundled or copi
 `theme::tests::chinese_names_render_in_every_theme_and_font_family` verifies Chinese glyphs in the
 timeline's proportional, monospace, medium and semibold families under all three themes.
 
-Arabic and Hebrew work the same way (`crates/ui-egui/src/rtl.rs`): the `Arab` / `Hebr` extra-fonts
-faces, else one installed face per script (for example Noto Sans Arabic, SF Arabic or Segoe UI),
-are the last fallbacks of every UI font family. egui shapes each font run (letters join) but lays
-runs out left to right with no bidi pass, so captions on the timeline and in the Text panel are laid
-out in reading order by `rtl::Lines` (UAX #9 via unicode-bidi, each right-to-left word its own layout
-section). A caption being edited shows egui's logical order, since `TextEdit` places the caret by
-character index.
+Arabic and Hebrew use the `Arab` / `Hebr` extra-fonts faces, else one installed face per script
+(for example Noto Sans Arabic or DejaVu Sans), as the last fallbacks of every UI font family. The
+interface is not mirrored right to left; captions on the timeline and in the Text panel are laid
+out in reading order. The title engine (`crates/text`, harfrust + bidi) lays out right to left, but
+Arabic titles are reported broken (#395).
 
 ## 3. Quality gates
 
@@ -117,7 +114,7 @@ Every commit must pass all of these:
 These are the commands CI runs. The vendored `cfa4-ui` has its own test job
 (`scripts/dev/test-vendored-ui.sh`).
 
-`cargo xtask wasm` (checks every L0–L4 crate and `cfa4-ui-egui` for `wasm32-unknown-unknown`) is opt-in legacy, not a gate: WASM is not a CFA4 target.
+`cargo xtask wasm` (checks every L0–L4 crate for `wasm32-unknown-unknown`) is opt-in legacy, not a gate: WASM is not a CFA4 target.
 
 Run them with `CFA4_FONTS_DIR` set too when you change font code ([extra-fonts](#building-with-extra-fonts)).
 
@@ -182,8 +179,8 @@ export CARGO_TARGET_DIR=target/agent-hevc     # separate build dir, no lock figh
      property tests there.
 2. Add tests to `crates/engine/src/tests.rs`: execute, assert, undo, redo, and check the disabled
    case.
-3. Frontend-only actions (tools, zoom, panels) go in `UI_COMMANDS` in
-   `crates/ui-egui/src/menus.rs` with a branch in `menus::invoke`.
+3. Frontend-only actions (tools, zoom, panels) are handled by the Qt 6 GUI
+   (`python/cfa4_qt/`, [qt-gui.md](qt-gui.md)).
 4. The command now appears in menus (from `menu`), shortcuts, `cfa4-cli commands`,
    `engine.commands` and MCP `command_list` without further work.
 
@@ -249,21 +246,16 @@ stream is cut into blocks (there are tests for this).
 ### A panel or widget
 
 New panels and widgets go in the Qt 6 GUI (`python/cfa4_qt/panels/`, [qt-gui.md](qt-gui.md)). The
-egui editor is frozen (bug and security fixes only, [qt-parity.md](qt-parity.md)); what follows
-describes it for such fixes.
+egui editor was removed on 2026-12-24; its point-by-point comparison is archived in
+[qt-parity.md](qt-parity.md).
 
-- Panels live in `crates/ui-egui/src/panels/` and are listed in `PanelKind`
-  (`crates/ui-egui/src/dock.rs`).
-- Every interactive element registers an automation id each frame:
-  ```rust
-  app.auto.add(&format!("effects.item.{}", d.id), rect, d.name);
-  ```
-  Ids are stable, dot-separated and start with the panel (`timeline.track.V1.lock`, `tools.Razor`).
-- UI state that should survive or be scriptable goes in `crates/ui-egui/src/state.rs` (serde), so
-  `ui.inspect` and `ui.set` can reach it.
-- Project changes go through `session.execute(…)`, never by mutating the project directly.
-- Icons are drawn in code in `crates/ui-egui/src/icons.rs`, from scratch (docs/rules/assets.md §1).
-- Look at the result: run with `--control`, drive it, take `ui.screenshot`
+- Panels live in `python/cfa4_qt/panels/` and are added to the main window's docks.
+- Every interactive element has a stable, dot-separated automation id starting with the panel
+  (`timeline.track.V1.lock`, `tools.Razor`).
+- UI state that should survive or be scriptable goes through the engine (`ui.inspect`, `ui.set`).
+- Project changes go through engine commands, never by mutating the project directly.
+- Icons are drawn in code in the Qt GUI, from scratch (docs/rules/assets.md §1).
+- Look at the result: run `cfa4-qt --smoke --screenshot`, or drive it over the control channel
   ([agents.md](agents.md#3-verifying-ui-work)).
 
 ### An asset
@@ -295,7 +287,7 @@ source:       https://github.com/rsms/inter
 license:      OFL-1.1
 license-file: assets/fonts/OFL-Inter.txt
 added:        2026-09-30 by Claude (agent) for Brandon Thomas
-notes:        Unmodified font file, embedded in the UI via include_bytes! (crates/ui-egui/src/theme.rs).
+notes:        Unmodified font file, embedded via include_bytes! in the text engine (crates/text/src/fonts.rs), and the Qt GUI uses the text engine for its text.
 ```
 
 For your own work, use `source: original work` and the project licence (`GPL-3.0-or-later`).

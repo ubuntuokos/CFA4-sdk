@@ -7,17 +7,18 @@ that CFA4 Default uses as well). `presets::premiere()` is the whole preset.
 
 Every entry names a CFA4 command id. Engine commands run through `Session::execute`; UI
 commands (frames, panels, monitor zoom, Project and Text panel navigation) run through
-`menus::invoke`. Both are reachable by id from the CLI (`cfa4-cli exec <id>`), the control
+the Qt GUI's command handling (`python/cfa4_qt/commands.py`, `dock_commands.py`). Both are
+reachable by id from the CLI (`cfa4-cli exec <id>`), the control
 channel (`engine.execute` / `ui.menu.invoke`) and MCP (`command_run`).
 
 Tests: `crates/engine/src/keyboard_tests.rs` (no key used twice in one scope; behaviour of the
-keyboard commands, with undo) and `crates/ui-egui/tests/keyboard_ui.rs` (no dangling ids in the
-tables, no conflicts in CFA4 Default or the Premiere preset, keys pressed in the headless app).
+keyboard commands, with undo) and the Qt GUI keyboard tests (no dangling ids in the tables, no
+conflicts in CFA4 Default or the Premiere preset).
 
 ## Keyboard-only commands (M3.12)
 
 Premiere has these as keys only (most are not in a menu). Modules: `cfa4_engine::keyboard`
-(engine) and `cfa4_ui_egui::panels::keyboard` (UI); their module docs list each id.
+(engine) and the Qt GUI's command handlers (UI); their module docs list each id.
 
 | Group | Commands | Keys |
 |---|---|---|

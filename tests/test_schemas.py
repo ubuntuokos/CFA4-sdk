@@ -104,7 +104,10 @@ class ManifestSchema(unittest.TestCase):
         for why, change in [
             ("npu path before version 9", lambda m: m.update(manifest_version=8)),
             ("npu path with vram", lambda m: m["paths"][1].update(vram_mb={"any": 0})),
-            ("npu path on another provider", lambda m: m["paths"][1].update(provider="cuda")),
+            (
+                "npu path on another provider",
+                lambda m: m["paths"][1].update(provider="cuda"),
+            ),
             ("unknown path device", lambda m: m["paths"][1].update(device="tpu")),
             ("path without device and vram", lambda m: m["paths"][1].pop("device")),
         ]:

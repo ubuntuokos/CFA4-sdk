@@ -7,6 +7,7 @@ crate ``cfa4-ai-protocol``.
 """
 
 import json
+import math
 from importlib import resources
 
 from ._schema import Validator
@@ -65,6 +66,19 @@ def _no_constant(name):
     raise ProtocolError("json", f"{name} is not JSON")
 
 
+def _finite(text):
+    number = float(text)
+    if not math.isfinite(number):
+        raise ProtocolError("json", f"number out of range: {text[:32]}")
+    return number
+
+
+def _integer(text):
+    """Integers beyond 64 bits become floats, as in the Rust crate."""
+    number = int(text)
+    return number if -(1 << 63) <= number < (1 << 64) else _finite(text)
+
+
 def _check_depth(value):
     """Rejects nesting deeper than ``MAX_DEPTH`` without recursing."""
     stack = [(value, 1)]
@@ -95,20 +109,47 @@ def _check_text(value, path="$"):
             _check_text(item, path)
 
 
-_FREE_FORM = {"params", "metrics"}
+_MAX_U32 = (1 << 32) - 1
+_MAX_U64 = (1 << 64) - 1
+_U32_FIELDS = {
+    "hello": (("protocol", "min"), ("protocol", "max")),
+    "caps": (("protocol",),),
+    "run": (("chunk", "index"), ("chunk", "count")),
+}
 
 
-def _integral(value, key=None):
-    """Turns schema-valid integral floats (``0.0``) into ints, outside free-form objects."""
-    if key in _FREE_FORM:
-        return value
+def _check_limits(message):
+    """Rejects integers the Rust types cannot hold (the schema leaves them open)."""
+    stack = [value for key, value in message.items() if key != "params"]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, dict):
+            stack.extend(node.values())
+        elif isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, (int, float)) and node > _MAX_U64:
+            raise ProtocolError("json", "integer out of range")
+    for path in _U32_FIELDS.get(message["type"], ()):
+        node = message
+        for key in path:
+            node = node.get(key, 0) if isinstance(node, dict) else 0
+        if node > _MAX_U32:
+            raise ProtocolError("json", f"{'.'.join(path)}: integer out of range")
+
+
+def _to_int(value):
     if isinstance(value, float) and value.is_integer():
         return int(value)
     if isinstance(value, list):
-        return [_integral(v) for v in value]
+        return [_to_int(v) for v in value]
     if isinstance(value, dict):
-        return {k: _integral(v, k) for k, v in value.items()}
+        return {k: _to_int(v) for k, v in value.items()}
     return value
+
+
+def _integral(message):
+    """Turns schema-valid integral floats (``0.0``) into ints, outside ``params``."""
+    return {k: v if k == "params" else _to_int(v) for k, v in message.items()}
 
 
 def validate(message):
@@ -130,12 +171,15 @@ def decode(line):
             line.decode("utf-8"),
             object_pairs_hook=_no_duplicates,
             parse_constant=_no_constant,
+            parse_float=_finite,
+            parse_int=_integer,
         )
     except (UnicodeDecodeError, ValueError, RecursionError) as e:
         raise ProtocolError("json", f"malformed message: {e}") from None
     _check_depth(message)
     _check_text(message)
     validate(message)
+    _check_limits(message)
     return _integral(message)
 
 
@@ -144,9 +188,13 @@ def encode(message):
     _check_depth(message)
     _check_text(message)
     validate(message)
-    line = json.dumps(
-        message, ensure_ascii=False, separators=(",", ":"), allow_nan=False
-    )
+    _check_limits(message)
+    try:
+        line = json.dumps(
+            message, ensure_ascii=False, separators=(",", ":"), allow_nan=False
+        )
+    except ValueError as e:
+        raise ProtocolError("json", f"not a JSON message: {e}") from None
     data = line.encode("utf-8") + b"\n"
     if len(data) > MAX_LINE_BYTES:
         raise ProtocolError("line_too_long", f"line longer than {MAX_LINE_BYTES} bytes")

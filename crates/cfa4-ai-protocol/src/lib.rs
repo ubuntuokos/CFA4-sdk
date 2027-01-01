@@ -10,6 +10,7 @@
 
 mod codec;
 mod message;
+mod strict;
 mod validate;
 
 pub use codec::{MAX_LINE_BYTES, MessageReader, ProtocolError, decode, encode, write_message};

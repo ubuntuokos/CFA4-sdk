@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CFA4 SDK benchmark report",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["benchmark_version", "name", "protocol_version", "environment", "messages", "iterations", "samples", "ns_per_message", "output_checksum", "paths"],
+  "properties": {
+    "benchmark_version": { "const": 1 },
+    "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
+    "protocol_version": { "type": "integer", "minimum": 1 },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["os", "arch", "cpu", "logical_cpus", "build", "rustc", "commit"],
+      "properties": {
+        "os": { "type": "string", "maxLength": 256 },
+        "arch": { "type": "string", "maxLength": 64 },
+        "cpu": { "type": "string", "maxLength": 256 },
+        "logical_cpus": { "type": "integer", "minimum": 1 },
+        "build": { "enum": ["debug", "release"] },
+        "rustc": { "type": "string", "maxLength": 256 },
+        "commit": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "messages": { "type": "integer", "minimum": 1 },
+    "iterations": { "type": "integer", "minimum": 1 },
+    "samples": { "type": "integer", "minimum": 1 },
+    "ns_per_message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["min", "median", "max"],
+      "properties": {
+        "min": { "type": "integer", "minimum": 0 },
+        "median": { "type": "integer", "minimum": 0 },
+        "max": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "output_checksum": { "type": "string", "pattern": "^[0-9a-f]{16}$" },
+    "paths": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["backend", "status"],
+        "properties": {
+          "backend": { "enum": ["cpu", "cuda", "rocm", "vulkan"] },
+          "status": { "enum": ["RUN", "NOT_RUN"] }
+        }
+      }
+    }
+  }
+}

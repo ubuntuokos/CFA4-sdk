@@ -121,6 +121,7 @@ protokollverziót kap. A gazda egyszerre több verziót is támogathat, a közö
 | 4 | Matte-worker (2026-12-12, F1): `caps.features` új értékei `matte`, `recurrent`, `seek`; nem kötelező `run.sequence` (`clip`, `scope` full/preview, `frame`, `state` reset/continue/recover, `warmup`); nem kötelező `result.state` (`epoch`, `frame`); új hibakód `state_stale`. A `matte` kimenet `gray8/gray16/gray32f`, straight alfa, 0..=1; a `foreground` nem premultiplikált. A `continue` csak ugyanazon klip+scope+job előző `state.frame + 1` képkockájára érvényes, különben `state_stale`; megszakítás, `crash` és `model_error` után az állapot érvénytelen (csak `reset`/`recover`). A manifest 7. változata (`behavior.recurrent`) külön PR. |
 
 | 5 | Tokenfolyam és hiba-alkód (2026-12-19, LLM-F1, SDK S16): `caps.features` új értéke `stream`; új `partial` üzenet (`job`, `seq`, `text`, nem kötelező `channel`); nem kötelező `error.subcode`. A korábbi változatok érvényesek maradnak. |
+| 6 | NPU (2027-01-01, CFA4-MODEL-RUNTIME-MANAGER-001 MR-20): a `device` értéke `"npu"` is lehet: a gazda által a workernek láthatóvá tett NPU. A gazda csak egyeztetett 6-os vagy újabb változatnál küldi. A korábbi változatok érvényesek maradnak. |
 
 A manifest verzióját a `manifest_version` mező adja meg, és a séma minden támogatott verziót
 elfogad:
@@ -135,6 +136,7 @@ elfogad:
 | 6 | Azonos az 5. változattal; az `edition` (`free`/`paid`) mező minden változatból kikerült, mert a CFA4-nek nincs fizetős része (2026-11-08). |
 | 7 | Minden út `validated.golden` mezőben rögzíti az eredményhelyességi ellenőrzést (2026-11-13; lásd lent). Egyébként azonos a 6. változattal. |
 | 8 | `runtime.kind = "llamacpp"` (2026-12-19, LLM-F1, SDK S16): llama.cpp-családú szervert futtató SDK-worker (a worker gyermekfolyamatként felügyeli, a protokollüzeneteket lefordítja; a gyermek API-ja nem látszik kifelé). A `llamacpp` csak a 8. változattól érvényes; egyébként azonos a 7. változattal (kötelező `paths` és `validated.golden`). Példa: `examples/manifests/llm-llamacpp.toml`. |
+| 9 | Egy út megnevezheti a `device = "npu"` eszközt (2027-01-01, MR-20): csak `openvino` szolgáltatóval, `vram_mb` nélkül, mert az NPU nem használ VRAM-ot. Egyébként azonos a 8. változattal. Példa: `examples/manifests/ocr-npu-openvino.toml`. |
 
 **Elérhetőség az 5. változattól** (AI ADR 0008, 3. pont, tulajdonosi döntés, 2026-11-07): egy
 implementáció egy gépen akkor elérhető, ha legalább egy `paths` eleme elfér rajta a CFA4

@@ -216,7 +216,7 @@ class ProtocolParity(unittest.TestCase):
                 decode(json.dumps(message).encode("utf-8"))
 
     def test_rust_and_python_share_protocol_versions(self):
-        self.assertEqual(cfa4_sdk.PROTOCOL_VERSION, 5)
+        self.assertEqual(cfa4_sdk.PROTOCOL_VERSION, 6)
         self.assertEqual(cfa4_sdk.MIN_PROTOCOL_VERSION, 1)
         self.assertEqual(cfa4_ai.PROTOCOL_VERSION, cfa4_sdk.PROTOCOL_VERSION)
 

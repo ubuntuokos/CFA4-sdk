@@ -17,3 +17,4 @@
 {"type":"partial","id":6,"reply_to":8,"job":"llm_1","text":"no seq"}
 {"type":"partial","id":6,"reply_to":8,"job":"llm_1","seq":0,"text":"x","channel":"thoughts"}
 {"type":"error","id":8,"reply_to":8,"job":"llm_1","code":"model_error","message":"m","subcode":"Reasoning-Exhausted"}
+{"type":"load","id":1,"impl":"x","device":"tpu"}

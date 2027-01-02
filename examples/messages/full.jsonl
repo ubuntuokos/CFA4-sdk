@@ -16,3 +16,4 @@
 {"type":"partial","id":6,"reply_to":8,"job":"llm_1","seq":0,"text":"Szia"}
 {"type":"partial","id":7,"reply_to":8,"job":"llm_1","seq":1,"text":"A válasz előtti gondolat","channel":"reasoning"}
 {"type":"error","id":8,"reply_to":8,"job":"llm_1","code":"model_error","message":"the thinking budget ran out before an answer","retryable":false,"subcode":"reasoning_exhausted"}
+{"type":"load","id":90,"impl":"ocr-openvino","device":"npu"}

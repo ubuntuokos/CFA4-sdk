@@ -205,7 +205,7 @@ class Codec(unittest.TestCase):
         self.assertEqual(cfa4_ai.negotiate(1, 2), 2)
         self.assertEqual(cfa4_ai.negotiate(1, 1), 1)
         self.assertEqual(cfa4_ai.negotiate(3, 4), 4)
-        self.assertIsNone(cfa4_ai.negotiate(6, 7))
+        self.assertIsNone(cfa4_ai.negotiate(7, 8))
         self.assertIsNone(cfa4_ai.negotiate(0, 0, 0, 1))
         self.assertTrue(cfa4_ai.accepts(1, 3, 1))
         self.assertFalse(cfa4_ai.accepts(0, 1, 0))

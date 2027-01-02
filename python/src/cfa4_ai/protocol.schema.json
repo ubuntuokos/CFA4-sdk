@@ -32,9 +32,10 @@
     "jobId": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" },
     "impl": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,63}$" },
     "device": {
-      "description": "Execution device: \"cpu\", or an index into the GPUs the host made visible to this worker.",
+      "description": "Execution device: \"cpu\", an index into the GPUs the host made visible to this worker, or (protocol 6) \"npu\": the NPU the host made visible to it.",
       "oneOf": [
         { "const": "cpu" },
+        { "const": "npu" },
         { "type": "integer", "minimum": 0, "maximum": 63 }
       ]
     },

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The CFA4 AI worker protocol, version 5 (versions 1 to 4 still accepted): message
+//! The CFA4 AI worker protocol, version 6 (versions 1 to 5 still accepted): message
 //! types, validation and JSON-lines framing. The normative description is
 //! `docs/protocol.md` and `schemas/protocol.schema.json` in the CFA4-sdk
 //! repository; this crate accepts exactly what that schema accepts.
@@ -20,7 +20,7 @@ pub use validate::{
 };
 
 /// The newest protocol version this crate implements.
-pub const PROTOCOL_VERSION: u32 = 5;
+pub const PROTOCOL_VERSION: u32 = 6;
 
 /// The oldest protocol version this crate still accepts.
 pub const MIN_PROTOCOL_VERSION: u32 = 1;

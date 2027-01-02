@@ -382,7 +382,7 @@ class _Loop:
 
 
 def _device_key(device):
-    return ("cpu",) if device == "cpu" else ("gpu", device)
+    return (device,) if device in ("cpu", "npu") else ("gpu", device)
 
 
 def serve(worker, socket_path=None):

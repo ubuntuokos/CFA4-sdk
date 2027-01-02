@@ -1,7 +1,8 @@
 {
   "align-wav2vec2": [4],
   "bgswap-onnx": [1, 2],
-  "llm-llamacpp": [8],
+  "llm-llamacpp": [8, 9],
+  "ocr-npu-openvino": [9],
   "t2v-python": [1, 2],
   "tts-piper": [2],
   "upscale-realesrgan": [5, 6],

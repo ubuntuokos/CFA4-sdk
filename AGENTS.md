@@ -192,3 +192,4 @@ Ez a szabály a CFA4 tervezési folyamatának kötelező része: **minden felhas
     használja (`Függ: CFA4-sdk #N` a PR leírásában; az érintett gazdák egyeztetnek, nem a
     fejlesztők). Az AI_modules-beli SDK-másolat az SDK `main`-jéhez igazodik. A CFA4-ből kód
     nem vehető át, mindent frissen kell írni (1. pont).
+12. **AI-modellek helye (tulajdonosi döntés, 2027-01-02).** A tesztek és fejlesztői szkriptek AI-modelljeit a fejlesztő mindig az `/opt/AI-modells/CFA4` mappába tölti le; repónként, `target/`-ben vagy ideiglenes mappában nem szóródnak szét. Felülírás: `$CFA4_MODELS_DIR` (felhős CI). Részletek: `docs/cfa4/development/model-downloads.md`. Ez nem a termék alapértelmezett modelltára: a felhasználó a saját tárolóját választja.

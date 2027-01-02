@@ -65,7 +65,9 @@ pub fn decode(line: &[u8]) -> Result<Message, ProtocolError> {
     if line.len() >= MAX_LINE_BYTES {
         return Err(ProtocolError::LineTooLong);
     }
-    let message: Message = serde_json::from_slice(line).map_err(ProtocolError::Json)?;
+    let message: Message = crate::strict::parse(line)
+        .and_then(serde_json::from_value)
+        .map_err(ProtocolError::Json)?;
     validate(&message)?;
     Ok(message)
 }
